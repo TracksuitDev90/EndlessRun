@@ -1582,8 +1582,8 @@ export class Game {
 
     if (this.dist - this.origin > CONFIG.rebaseStep) {
       this.origin += CONFIG.rebaseStep;
-      for (const w of this.worlds) w.markAllDirty();
-      this.doors.markAllDirty();
+      for (const w of this.worlds) w.rebase(this.origin);
+      this.doors.rebase(this.origin);
       this.companion?.rebase?.(CONFIG.rebaseStep);
     }
 
@@ -1735,6 +1735,10 @@ export class Game {
 
   resize(w, h) {
     this.cam.resize(w, h);
+    // (the splash's and the warp's copies of the frame follow the canvas,
+    // now - once they've been warmed - not as the next one starts)
+    if (this.splash.tex) this.splash.fit(this.renderer);
+    if (this.warp.tex) this.warp.fit(this.renderer);
   }
 }
 

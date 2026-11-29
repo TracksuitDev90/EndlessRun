@@ -3,8 +3,13 @@ import { welding } from './geo.js';
 
 // One prop type = one InstancedMesh (+ an ink-outline InstancedMesh sharing the
 // same instance buffers). Placements are kept as plain records in track
-// "distance" space and only re-written to the GPU when the set changes or the
-// floating origin moves, so steady-state frames cost nothing on the CPU.
+// "distance" space and only re-written to the GPU when the set changes, so
+// steady-state frames cost nothing on the CPU. And when it changes, only
+// what changed is: a chunk streaming in adds its instances at the end, and
+// only they are worked out and put on the GPU; one left behind takes its
+// instances out of the front, and the rest slide down in the buffers as
+// they are (a block copy) rather than being worked out again; a move of
+// the floating origin moves the whole batch along (see shift).
 //
 // Placements stream in in order of distance, so the far end of a batch is the
 // end of its list: a prop that rises or lifts into view (anim modes 2 and 4)
@@ -23,7 +28,12 @@ export class Batch {
     this.name = name;
     this.capacity = capacity;
     this.items = [];
-    this.dirty = false;
+    this._dirty = false;
+    // how much of the instance buffers is already as it should be: the
+    // first `valid` instances are written (for the origin `at`), and
+    // nothing before `upFrom` has changed since it was last put on the GPU
+    this.valid = 0;
+    this.upFrom = Infinity;
     this.materials = [material];
 
     const aux = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -31,6 +41,7 @@ export class Batch {
     geometry.setAttribute('aInst', aux);
     this.aux = aux;
     this.shown = 0; // instances written by the last flush
+    this.at = 0; // the floating origin they were written for (see shift)
     this.hideBeyond = Infinity; // see hideUntilNear
     this.hideReach = 0;
     this.maxScale = 1;
@@ -120,27 +131,76 @@ export class Batch {
     if (this.ink) this.ink.renderOrder = v;
   }
 
-  add(it) {
-    this.items.push(it);
-    this.dirty = true;
+  // Something's to be written out. Set from outside - an instance changed
+  // where it stands (squashed flat, carried off the road, a gem taken) -
+  // every instance is written out afresh at the next flush; adding and
+  // removing (below) keep track of what's still written, and only what
+  // isn't is.
+  get dirty() {
+    return this._dirty;
   }
 
+  set dirty(v) {
+    this._dirty = v;
+    if (v) this.valid = 0;
+  }
+
+  add(it) {
+    this.items.push(it);
+    this._dirty = true;
+  }
+
+  // (the instances that stay slide down over the gap, their data with
+  // them: a block copy for each stretch of them, rather than every one
+  // worked out again at the next flush)
   removeOwner(owner) {
     const items = this.items;
+    const valid = this.valid;
     let w = 0;
+    let first = -1;
+    let kept = 0;
+    let runR = 0, runS = 0, runN = 0;
     for (let r = 0; r < items.length; r++) {
       const it = items[r];
       if (it.owner === owner) {
         it.owner = null;
         itemPool.push(it);
-      } else {
-        items[w++] = it;
+        if (first < 0) first = r;
+        if (runN) {
+          this.move(runR, runR - runS, runN);
+          runN = 0;
+        }
+        continue;
       }
+      if (r < valid) {
+        kept++;
+        const sh = r - w;
+        if (sh > 0) {
+          if (runN && sh === runS) runN++;
+          else {
+            if (runN) this.move(runR, runR - runS, runN);
+            runR = r;
+            runS = sh;
+            runN = 1;
+          }
+        }
+      }
+      items[w++] = it;
     }
-    if (w !== items.length) {
+    if (runN) this.move(runR, runR - runS, runN);
+    if (first >= 0) {
       items.length = w;
-      this.dirty = true;
+      this.valid = kept;
+      if (first < this.upFrom) this.upFrom = first;
+      this._dirty = true;
     }
+  }
+
+  // Instances r..r+k-1's data moved down to w.. (w < r).
+  move(r, w, k) {
+    this.mesh.instanceMatrix.array.copyWithin(w * 16, r * 16, (r + k) * 16);
+    this.mesh.instanceColor.array.copyWithin(w * 3, r * 3, (r + k) * 3);
+    this.aux.array.copyWithin(w * 4, r * 4, (r + k) * 4);
   }
 
   clear() {
@@ -152,6 +212,36 @@ export class Batch {
     this.dirty = true;
   }
 
+  // The floating origin has moved on (see Game.update). Rather than every
+  // instance written out again and put back on the GPU - every batch of
+  // every world in view, all in the one frame - the batch as a whole is
+  // moved along by however far its origin is behind (each draw is
+  // modelMatrix * instanceMatrix: see the shaders), and its instances stay
+  // as they were written - those added later are written for the same
+  // origin - until it's next written out whole, for the origin of the day.
+  // (Kept to a few steps behind, so the instances' numbers never grow big
+  // enough to lose precision: past that it's written out whole.)
+  shift(origin) {
+    const z = origin - this.at;
+    if (Math.abs(z) > 4096) this.dirty = true;
+    else this.offset(z);
+  }
+
+  offset(z) {
+    if (this.mesh.position.z === z) return;
+    this.mesh.position.z = z;
+    this.mesh.updateMatrix();
+    if (this.ink) {
+      this.ink.position.z = z;
+      this.ink.updateMatrix();
+    }
+  }
+
+  // Write out what isn't written yet (everything, if something changed in
+  // place: see dirty) and put what changed on the GPU. (What's already
+  // written keeps the origin it was written for, the whole batch moved
+  // along by the difference - see shift - unless nothing is yet, or that's
+  // grown too far: then it's all written for this one.)
   flush(origin) {
     const n = Math.min(this.items.length, this.capacity);
     if (this.items.length > this.capacity && !this.warned) {
@@ -161,8 +251,16 @@ export class Batch {
     const m = this.mesh.instanceMatrix.array;
     const c = this.mesh.instanceColor.array;
     const a = this.aux.array;
-    let ms = 0;
-    for (let i = 0; i < n; i++) {
+    let start = Math.min(this.valid, n);
+    let base = this.at;
+    if (start === 0 || Math.abs(origin - base) > 4096) {
+      start = 0;
+      base = origin;
+    }
+    // (the biggest instance: kept from before for what's still written -
+    // never less than it should be, if anything a little more)
+    let ms = start === 0 ? 0 : this.maxScale;
+    for (let i = start; i < n; i++) {
       const it = this.items[i];
       const sc = it.sx > it.sy ? (it.sx > it.sz ? it.sx : it.sz) : it.sy > it.sz ? it.sy : it.sz;
       if (sc > ms) ms = sc;
@@ -183,7 +281,7 @@ export class Batch {
       m[o + 11] = 0;
       m[o + 12] = it.x;
       m[o + 13] = it.y;
-      m[o + 14] = -(it.d - origin);
+      m[o + 14] = -(it.d - base);
       m[o + 15] = 1;
       c[i * 3] = it.r;
       c[i * 3 + 1] = it.g;
@@ -193,17 +291,19 @@ export class Batch {
       a[i * 4 + 2] = it.p2;
       a[i * 4 + 3] = it.p3;
     }
-    const im = this.mesh.instanceMatrix;
-    im.clearUpdateRanges();
-    im.addUpdateRange(0, Math.max(n, 1) * 16);
-    im.needsUpdate = true;
-    const ic = this.mesh.instanceColor;
-    ic.clearUpdateRanges();
-    ic.addUpdateRange(0, Math.max(n, 1) * 3);
-    ic.needsUpdate = true;
-    this.aux.clearUpdateRanges();
-    this.aux.addUpdateRange(0, Math.max(n, 1) * 4);
-    this.aux.needsUpdate = true;
+    // (the ranges add up until the renderer next puts them on the GPU, which
+    // merges them: a batch written twice before it's drawn sends both)
+    const up = Math.min(this.upFrom, start);
+    if (up < n) {
+      const im = this.mesh.instanceMatrix;
+      im.addUpdateRange(up * 16, (n - up) * 16);
+      im.needsUpdate = true;
+      const ic = this.mesh.instanceColor;
+      ic.addUpdateRange(up * 3, (n - up) * 3);
+      ic.needsUpdate = true;
+      this.aux.addUpdateRange(up * 4, (n - up) * 4);
+      this.aux.needsUpdate = true;
+    }
     this.mesh.count = n;
     this.mesh.visible = n > 0;
     if (this.ink) {
@@ -212,7 +312,11 @@ export class Batch {
     }
     this.shown = n;
     this.maxScale = ms;
-    this.dirty = false;
+    this.at = base;
+    this.offset(origin - base);
+    this.valid = n;
+    this.upFrom = Infinity;
+    this._dirty = false;
   }
 }
 
@@ -279,6 +383,11 @@ export class KindBatch {
   hideUntilNear() {}
   cull() {}
 
+  shift(origin) {
+    for (const b of this.parts) b.shift(origin);
+    if (this.parts.some((b) => b.dirty)) this.dirty = true;
+  }
+
   set renderOrder(v) {
     for (const b of this.parts) b.renderOrder = v;
   }
@@ -317,7 +426,11 @@ export class KindBatch {
 
   flush(origin) {
     const parts = this.parts;
-    for (const b of parts) b.items.length = 0;
+    // (each design's list made afresh: written out afresh)
+    for (const b of parts) {
+      b.items.length = 0;
+      b.dirty = true;
+    }
     for (const it of this.items) {
       const k = Math.round(it.p1);
       (parts[k] || parts[0]).items.push(it);

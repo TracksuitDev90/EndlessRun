@@ -2857,7 +2857,16 @@ body.touch .pw-key {
 .strike-flash.go {
   animation: strike-flash 0.32s ease-out;
 }
+.strike-flash.go-b {
+  animation: strike-flash-b 0.32s ease-out;
+}
 @keyframes strike-flash {
+  0% { opacity: 0.9; }
+  18% { opacity: 0.25; }
+  30% { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+@keyframes strike-flash-b {
   0% { opacity: 0.9; }
   18% { opacity: 0.25; }
   30% { opacity: 0.6; }
