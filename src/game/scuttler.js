@@ -264,7 +264,8 @@ export class Scuttler extends Companion {
         const there = Math.abs(this.x - G.x) < 0.2;
         const want = there || t > 3 || !this.grounded ? 0 : this.sideDir * Math.PI * 0.5;
         this.crabwise += (want - this.crabwise) * (1 - Math.exp(-dt * 6));
-        if (!this.openRoad(this.x, 1.2)) this.crabwise *= 0.8;
+        // (as quick at 30 fps or 120 as at 60: a fifth off every 1/60 s)
+        if (!this.openRoad(this.x, 1.2)) this.crabwise *= Math.exp(-13.4 * dt);
         if (there && Math.abs(this.crabwise) < 0.05) this.endBeat();
         if (t > 4) this.endBeat();
         break;

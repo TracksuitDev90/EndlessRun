@@ -224,22 +224,32 @@ export class Splash {
     }
   }
 
-  // Over the finished frame: copy it, then draw it again through the water.
-  render(renderer) {
-    if (!this.active) return;
+  // The copy of the frame, the size of the canvas: made (and its storage
+  // put on the GPU) again whenever the canvas changes size - called as it
+  // does (Game.resize), since that frame is reallocating the canvas anyway,
+  // rather than the moment the next one starts, which is a doorway, the
+  // busiest frame there is. (Only once it's been warmed: before that,
+  // nothing's been compiled yet.)
+  fit(renderer) {
     renderer.getDrawingBufferSize(this.size);
     const w = Math.max(1, Math.floor(this.size.x));
     const h = Math.max(1, Math.floor(this.size.y));
-    if (!this.tex || this.tex.image.width !== w || this.tex.image.height !== h) {
-      this.tex?.dispose();
-      this.tex = new THREE.FramebufferTexture(w, h);
-      this.tex.minFilter = THREE.LinearFilter;
-      this.tex.magFilter = THREE.LinearFilter;
-    }
+    if (this.tex && this.tex.image.width === w && this.tex.image.height === h) return;
+    this.tex?.dispose();
+    this.tex = new THREE.FramebufferTexture(w, h);
+    this.tex.minFilter = THREE.LinearFilter;
+    this.tex.magFilter = THREE.LinearFilter;
+    renderer.initTexture(this.tex);
+  }
+
+  // Over the finished frame: copy it, then draw it again through the water.
+  render(renderer) {
+    if (!this.active) return;
+    this.fit(renderer);
     renderer.copyFramebufferToTexture(this.tex);
     const u = this.material.uniforms;
     u.uFrame.value = this.tex;
-    u.uRes.value.set(w, h);
+    u.uRes.value.set(this.tex.image.width, this.tex.image.height);
     u.uT.value = this.t;
     renderer.render(this.scene, this.camera);
   }

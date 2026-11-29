@@ -56,7 +56,7 @@ export class Preparer {
       if (prio > job.prio) job.prio = prio;
       return job;
     }
-    job = { key, make, prio, when, order: this.order++, it: null, wait: null, finished: false, failed: null, ctx: { now: false } };
+    job = { key, make, prio, when, order: this.order++, it: null, wait: null, finished: false, failed: null, est: 0, ctx: { now: false } };
     job.done = new Promise((res, rej) => {
       job.resolve = res;
       job.reject = rej;
@@ -77,16 +77,25 @@ export class Preparer {
   }
 
   // Run steps for up to `ms` milliseconds. A step already begun always
-  // finishes, so the budget can be overrun by one step. Returns whether
-  // anything was done.
+  // finishes, so the budget can be overrun by one step - but a step that
+  // looks likely to (each job keeps an estimate of how long its steps take:
+  // the longest of late, easing off as shorter ones come) waits for the
+  // next frame, unless it would be the frame's first: a long step is done
+  // on its own, never on top of others. Returns whether anything was done.
   run(ms) {
     const t0 = performance.now();
     let any = false;
     this.ran = 0;
-    while (performance.now() - t0 < ms) {
+    for (;;) {
+      const now = performance.now() - t0;
+      if (now >= ms) break;
       const job = this.pick();
       if (!job) break;
+      if (any && now + job.est > ms) break;
+      const s0 = performance.now();
       const r = this.step(job);
+      const took = performance.now() - s0;
+      job.est = Math.max(took, job.est * 0.6);
       any = true;
       if (r === NEXT_FRAME) break;
     }

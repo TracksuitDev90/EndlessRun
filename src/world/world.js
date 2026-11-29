@@ -133,7 +133,7 @@ export class World {
     const steps = this.def.build(b);
     if (steps && typeof steps.next === 'function') yield* steps;
     if (this.def.gem) {
-      b.gems(this.def.gem);
+      yield* b.gems(this.def.gem);
       yield;
     }
     this.markObstacles();
@@ -291,6 +291,13 @@ export class World {
     for (const b of this.batches.values()) b.dirty = true;
   }
 
+  // The floating origin moved on: whatever's to be written out anyway will
+  // be written for it; everything else is moved along with it, untouched
+  // (see Batch.shift).
+  rebase(origin) {
+    for (const b of this.batches.values()) if (!b.dirty) b.shift(origin);
+  }
+
   flush(origin) {
     for (const b of this.batches.values()) if (b.dirty) b.flush(origin);
   }
@@ -395,20 +402,23 @@ class WorldBuilder {
   // batch ('gems', and its ink) draws them all, each instance showing only its
   // own kind (p1). Plus the halo round every gem and the light it spills on
   // the road.
-  gems(spec) {
+  // (a step for each kind of stone: cut and faceted, a world's whole set of
+  // them is one of the longest things it builds)
+  *gems(spec) {
     const kinds = [...spec.stones, spec.crown];
     const size = CONFIG.gems.size;
-    const geo = merge(
-      kinds.map((kind, i) => {
-        const g = merge(kind.parts());
-        const uv = g.attributes.uv.array;
-        for (let j = 0; j < uv.length; j += 2) {
-          uv[j] = i;
-          uv[j + 1] = 0;
-        }
-        return g;
-      })
-    ).scale(size, size, size);
+    const cut = [];
+    for (const [i, kind] of kinds.entries()) {
+      const g = merge(kind.parts());
+      const uv = g.attributes.uv.array;
+      for (let j = 0; j < uv.length; j += 2) {
+        uv[j] = i;
+        uv[j + 1] = 0;
+      }
+      cut.push(g);
+      yield;
+    }
+    const geo = merge(cut).scale(size, size, size);
     const o = { spin: spec.motion, look: spec.look };
     const mat = makeGemMaterial(this.u, { ...o, polish: spec.polish, kinds: kinds.map((k) => k.texture || {}) });
     this.world.addBatch('gems', new KindBatch('gems', geo, mat, makeInkMaterial(mat, spec.ink ?? 0.026), 220));

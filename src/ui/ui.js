@@ -967,6 +967,32 @@ export class UI {
       root.appendChild(b);
       this.powerEls.push({ b, def: d, cd: b.querySelector('.pw-cd'), ring: b.querySelector('.pw-ring'), sec: b.querySelector('.pw-sec'), dest: b.querySelector('.pw-dest'), st: {}, shown: {} });
     });
+    // (where each one's middle is, for the tip's pointer: taken as the page
+    // is laid out - a ResizeObserver is called just after it is, so asking
+    // then costs nothing - rather than asked for when the tip comes up, in
+    // the middle of a frame, which lays the whole page out there and then.
+    // A resize that moves them without changing their size has it asked
+    // for afresh, when it's next wanted.)
+    if (typeof ResizeObserver === 'function') {
+      this.powerRO ??= new ResizeObserver(() => this.placePowers());
+      this.powerRO.disconnect();
+      for (const P of this.powerEls) this.powerRO.observe(P.b);
+    }
+    if (!this.powerResize) {
+      this.powerResize = () => {
+        for (const P of this.powerEls) P.px = undefined;
+      };
+      window.addEventListener('resize', this.powerResize);
+    }
+  }
+
+  // Each ability button's middle, from the right-hand edge of the screen.
+  placePowers() {
+    const w = window.innerWidth;
+    for (const P of this.powerEls) {
+      const r = P.b.getBoundingClientRect();
+      P.px = r.width > 0 ? Math.max(18, w - (r.left + r.width / 2)) : undefined;
+    }
   }
 
   // Called every frame; touches the page only when what's shown changes
@@ -1049,9 +1075,9 @@ export class UI {
     el.querySelector('b').textContent = P.def.name;
     el.querySelector('.pt-how').textContent = this.coarse ? 'tap it' : `press ${this.powerEls.indexOf(P) + 1}`;
     el.querySelector('.pt-what').textContent = P.def.tip;
-    // (its pointer under the button it's about)
-    const r = P.b.getBoundingClientRect();
-    el.style.setProperty('--px', `${Math.max(18, window.innerWidth - (r.left + r.width / 2))}px`);
+    // (its pointer under the button it's about: see setPowers)
+    if (P.px === undefined) this.placePowers();
+    el.style.setProperty('--px', `${P.px ?? 18}px`);
     el.classList.add('show');
     P.b.classList.add('tipped');
     clearTimeout(this.tipTimer);
@@ -1203,8 +1229,11 @@ export class UI {
 
   // A strike of lightning close by (the storm thistle arriving through a
   // spark): the screen lit violet for a blink. (Not with reduced motion.)
+  // (it comes in the middle of a run: restarted without a reflow, see
+  // restart; and whether to show it at all asked of the page once)
   strike() {
-    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    this.stillMq ??= globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') || { matches: false };
+    if (this.stillMq.matches) return;
     let el = this.strikeEl;
     if (!el) {
       el = this.strikeEl = document.createElement('div');
@@ -1212,9 +1241,7 @@ export class UI {
       el.setAttribute('aria-hidden', 'true');
       $('ui').appendChild(el);
     }
-    el.classList.remove('go');
-    void el.offsetWidth;
-    el.classList.add('go');
+    restart(el, 'go');
   }
 
   stats(text) {

@@ -31,6 +31,7 @@ const X = CONFIG.laneX;
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const R = 0.4; // room a gem takes up round its centre
+const _at = { x: 0, y: 0, h: 0 }; // (scratch for GemField.collect)
 
 export class GemField {
   constructor(game) {
@@ -756,18 +757,38 @@ export class GemField {
   // marked taken (its gem, halo and pool start being sucked into the runner,
   // from as far ahead of them as the gem was) and gets `whole` if it
   // completed its run.
+  //
+  // (And swept across the lanes and up and down too, the way the hits are -
+  // see Game.collide: each gem is looked for along just the part of the
+  // step the body's reach is over it, at where the body really was then -
+  // so a gem over a hurdle is taken by the same jump at 30 fps, through a
+  // hitch or at 120 as at 60, and never caught by where a long frame
+  // happened to end rather than where the runner went.)
   collect(p, prevDist, dist, time) {
     const out = this.got;
     out.length = 0;
     const reach = CONFIG.gems.reach;
     const hw = CONFIG.player.halfWidth + reach;
-    const z0 = Math.min(prevDist, dist) - CONFIG.player.halfDepth - reach;
-    const z1 = dist + CONFIG.player.halfDepth + reach;
-    const y0 = p.y - reach;
-    const y1 = p.y + p.height + reach;
+    const pd = CONFIG.player.halfDepth + reach;
+    const span = Math.max(0, dist - prevDist);
+    const z0 = Math.min(prevDist, dist) - pd;
+    const z1 = dist + pd;
+    const at = _at;
     for (const g of this.gems) {
-      if (g.taken || g.d < z0 || g.d > z1 || Math.abs(g.x - p.x) > hw || g.y < y0 || g.y > y1) continue;
-      out.push(this.take(g, time, dist));
+      if (g.taken || g.d < z0 || g.d > z1) continue;
+      let sa = 1, sb = 1;
+      if (span > 1e-6) {
+        sa = Math.max(0, Math.min(1, (g.d - pd - prevDist) / span));
+        sb = Math.max(0, Math.min(1, (g.d + pd - prevDist) / span));
+      }
+      // (every 5 cm or so of it)
+      const n = Math.min(24, Math.ceil(((sb - sa) * span) / 0.05));
+      for (let i = 0; i <= n; i++) {
+        p.sweptAt(n ? sa + ((sb - sa) * i) / n : sb, at);
+        if (Math.abs(g.x - at.x) > hw || g.y < at.y - reach || g.y > at.y + at.h + reach) continue;
+        out.push(this.take(g, time, dist));
+        break;
+      }
     }
     return out;
   }
