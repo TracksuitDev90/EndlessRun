@@ -461,6 +461,10 @@ uniform vec4 uWatch2;
 varying vec3 vRest;
 varying vec3 vRestN;
 #endif
+#ifdef FOLIAGE
+// how high up the plant (its own height, m: see foliage)
+varying float vLeafH;
+#endif
 #ifdef TUMBLE
 // Tumbling about its own middle (an asteroid): x turns a second about the
 // local x axis, y about the local z axis, both through (0, z, 0); each
@@ -1187,6 +1191,9 @@ void main() {
   vWorld = wp;
   vNormal = wn;
   vUv = uv;
+  #ifdef FOLIAGE
+    vLeafH = position.y;
+  #endif
   #ifdef GROUND
     #if GROUND >= 6
       vUv.y += phase; // the pattern runs on across chunks (p0 = chunk distance)
@@ -1960,28 +1967,105 @@ float leafVeins(vec2 uv) {
   return mix(k, 1.0, far);
 }
 #endif
+#ifdef FOLIAGE
+// Foliage as masses of leaves (toon option foliage, on the leafy parts:
+// mark flags 0.6 to 0.9; uv round the plant and up it, as a lathe's or a
+// sphere's are): the canopy laid in overlapping rows of round leaf clumps,
+// each row offset half a clump and tucked under the one above, so every
+// clump's lower edge is a scallop over the clumps below. A clump is lit
+// across its crown and deepens toward its underside; the clump it overlaps
+// takes a soft shadow just under that edge; each clump is its own shade of
+// the plant's green, warmer or cooler, a grain of single leaves through it.
+// Where the clumps would be under a few pixels (far off) none of it is
+// worked out: the plant's own tone. uLeaf: x clumps round, y clumps up (or, below 0, rows
+// to the metre up it), z how strongly, w the leaves' grain (per clump).
+uniform vec4 uLeaf;
+varying float vLeafH;
+vec3 foliage(vec2 uv) {
+  // (rows up the plant by uv, or - y below 0 - so many to the metre of its
+  // own height, for a shape whose uv crowds up its profile: a lathe's)
+  vec2 q0 = vec2(uv.x * uLeaf.x, uLeaf.y > 0.0 ? uv.y * uLeaf.y : -vLeafH * uLeaf.y);
+  float fw = max(fwidth(q0.x), fwidth(q0.y));
+  float far = smoothstep(0.1, 0.22, fw);
+  if (far >= 1.0) return vec3(1.0);
+  // (the rows wander, so they never run in straight lines round it)
+  q0.y += 0.22 * sin(q0.x * 1.3 + floor(q0.y) * 2.1);
+  float row = floor(q0.y);
+  vec2 q = vec2(q0.x + 0.5 * mod(row, 2.0), q0.y);
+  vec2 cell = floor(q);
+  vec2 f = fract(q);
+  // the scallop: this row's clump covers the cell above a round lower edge,
+  // lowest in the middle; the cell's lower corners are the tops of the
+  // clumps of the row below (offset the other way). Each clump its own
+  // size and a little off-centre, its edge ragged with the leaves along it.
+  float hc = hash12(cell + 3.0);
+  float grain = texture2D(uNoise, q * uLeaf.w * 0.0625).g;
+  float ex = clamp((2.0 * f.x - 1.0) * (1.0 + 0.25 * (hc - 0.5)) - 0.24 * (hc - 0.5), -1.0, 1.0);
+  float edge = (0.26 + 0.16 * hc) * (1.0 - sqrt(1.0 - ex * ex)) + (grain - 0.5) * 0.16;
+  float t = f.y - edge;
+  float own = step(0.0, t);
+  vec2 id = own > 0.5 ? cell : vec2(floor(q0.x + 0.5 * mod(row + 1.0, 2.0)), row - 1.0);
+  float h = hash12(id + 17.0);
+  // in a clump: deeper toward its underside, lit across its crown
+  float body = smoothstep(0.0, 0.55, t);
+  float k = own > 0.5 ? mix(0.86, 1.1, body) : 1.08;
+  // under another clump's edge: its shadow, soft, a few leaves deep
+  k *= 1.0 - (1.0 - own) * 0.24 * (1.0 - smoothstep(0.0, 0.2, -t));
+  // the edge itself catches a little light (the leaves along its rim)
+  k *= 1.0 + own * 0.07 * (1.0 - smoothstep(0.0, 0.06 + fw, t));
+  // single leaves through it
+  k *= 0.93 + 0.16 * grain;
+  vec3 c = vec3(k) * vec3(1.0 + 0.1 * (h - 0.5), 1.0 + 0.05 * (h - 0.5), 1.0 - 0.14 * (h - 0.5));
+  return mix(mix(vec3(1.0), c, uLeaf.z), vec3(1.0), far);
+}
+#endif
 #ifdef BRICK
 // Brick (toon option brick, on parts whose mark flag is 0.55): laid in
 // running bond in world space on whichever wall it's on, each brick its own
 // shade, pale mortar between; nothing on the faces that look up or down.
 // Where the courses would shimmer (far off) it settles into the wall's tone.
+//
+// Each brick is its own shade, a little redder or browner than the next,
+// and close to, its fired face pitted and its top edge catching the light;
+// the mortar is set back from the face, in shadow under each brick's lower
+// edge. Far off, where it would all settle into the wall's tone, none of it
+// is worked out. (Counted round the 512 m the world re-bases by - 1280
+// bricks, and a noise scale that's a whole number of tiles in it - so
+// nothing shifts or changes shade when it does.)
 vec3 brickBond(vec3 n) {
   vec3 an = abs(n);
   if (an.y > max(an.x, an.z)) return vec3(1.0);
   vec2 q = an.x > an.z ? vPos.zy : vPos.xy;
+  float aa = max(fwidth(q.x), fwidth(q.y));
+  // (far off, where it would all settle into the wall's tone anyway, none
+  // of it is worked out)
+  if (aa >= 0.07) return vec3(1.0);
   vec2 bs = vec2(0.4, 0.125);
   vec2 g = q / bs;
   g.x += mod(floor(g.y), 2.0) * 0.5;
   vec2 cell = floor(g);
   vec2 f = fract(g);
-  float h = hash12(cell + 5.0);
+  vec2 id = vec2(mod(cell.x, 1280.0), cell.y);
+  float h = hash12(id + 5.0);
+  float h2 = fract(h * 13.37);
   vec2 e = min(f, 1.0 - f) * bs;
-  float aa = max(fwidth(q.x), fwidth(q.y));
   float w = 0.011;
   float mortar = 1.0 - smoothstep(w - aa, w + aa, min(e.x, e.y));
   float far = smoothstep(0.025, 0.07, aa);
   vec3 c = vec3(0.84 + 0.26 * h, 0.85 + 0.22 * h, 0.86 + 0.18 * h);
-  c = mix(c, vec3(1.32, 1.26, 1.18), mortar * 0.75);
+  c *= vec3(1.0 + 0.1 * (h2 - 0.5), 1.0 - 0.02 * (h2 - 0.5), 1.0 - 0.1 * (h2 - 0.5));
+  float fine = 1.0 - smoothstep(0.008, 0.02, aa);
+  if (fine > 0.0) {
+    // close to: the fired face pitted, the brick's lower edge a shade
+    // deeper, its top edge catching the light
+    float grit = texture2D(uNoise, q * 1.5).g;
+    c *= 1.0 + (grit - 0.5) * 0.24 * fine;
+    c *= 1.0 - 0.1 * (1.0 - smoothstep(w, w + 0.018, f.y * bs.y)) * fine;
+    c *= 1.0 + 0.1 * (1.0 - smoothstep(w, w + 0.01 + aa, (1.0 - f.y) * bs.y)) * fine;
+  }
+  // the mortar: pale, but deep in shadow just under a brick
+  vec3 mor = mix(vec3(1.32, 1.26, 1.18), vec3(0.78, 0.76, 0.74), step(f.y, 0.5) * step(e.y, e.x));
+  c = mix(c, mor, mortar * 0.75);
   return mix(c, vec3(1.0), far);
 }
 // A tower's windows (parts marked 0.45): a grid of them on every wall, in
@@ -2800,6 +2884,9 @@ void main() {
           base *= leafVeins(vUv);
         }
       #endif
+      #ifdef FOLIAGE
+        if (vFx.x > 0.58 && vFx.x < 0.95) base *= foliage(vUv);
+      #endif
       #ifdef BRICK
         if (abs(vFx.x - 0.55) < 0.02) {
           m = 0.0;
@@ -3367,6 +3454,46 @@ float band(float d, float halfw) {
 // lines at every integer of x, halfw in the same units
 float lines(float x, float halfw) {
   return band(abs(fract(x + 0.5) - 0.5), halfw);
+}
+// Hair that reads as hair (every runner's hair and beard, and the fur of
+// those who have it): fine strands, and the clumps they gather into - each
+// clump its own shade, full through its middle and parting deep at its
+// edges, the strands in it each a shade lighter or darker, a fine dark line
+// between them - drawn along the way it grows, wavering as it goes.
+// across: where across it, counted in clumps; along: how far along it (in
+// about the same units); kink: how much the clumps wander. Returns x: how
+// deep in shade (0 .. 1, the depth of a parting), y: how much a strand
+// catches the light (0..1). Strands finer than a couple of pixels settle
+// into their clump's tone, and the clumps likewise further off, so nothing
+// shimmers as the runner moves. Sets gStrand: the hair's highlight broken
+// into streaks along its strands (see FS_CHAR), 1 elsewhere.
+float gStrand = 1.0;
+float hairHash(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  p *= p + p;
+  return fract(p);
+}
+vec2 hairFibre(float across, float along, float kink) {
+  float u = across + kink * (0.3 * sin(along * 1.7 + across * 0.9) + 0.12 * sin(along * 4.1 - across * 2.3));
+  float fwC = fwidth(u);
+  float clumpK = 1.0 - smoothstep(0.2, 0.5, fwC);
+  if (clumpK <= 0.0) return vec2(0.0);
+  float ci = floor(u);
+  float cf = fract(u);
+  float h = hairHash(ci + 0.37);
+  float mid = cf * (1.0 - cf) * 4.0;
+  float parting = 1.0 - smoothstep(0.0, 0.16 + fwC, min(cf, 1.0 - cf));
+  float s = u * 7.0 + 0.6 * sin(along * 7.0 + ci * 2.3);
+  float fwS = fwidth(s);
+  float strandK = 1.0 - smoothstep(0.35, 0.8, fwS);
+  float sf = fract(s);
+  float gap = 1.0 - smoothstep(0.0, 0.2 + fwS, min(sf, 1.0 - sf));
+  float sh = hairHash(floor(s) + 7.1);
+  float shade = clumpK * (0.4 * parting + 0.16 * (1.0 - mid) + 0.16 * (h - 0.5)) + strandK * (0.22 * gap + 0.12 * (sh - 0.5));
+  float lit = strandK * smoothstep(0.5, 1.0, sh) * mid * (1.0 - gap);
+  gStrand = mix(1.0, (0.35 + 0.65 * mid) * mix(1.0, 0.4 + 0.9 * sh * (1.0 - gap), strandK), clumpK);
+  return vec2(clamp(shade, 0.0, 1.0), lit);
 }
 #if defined(FOX)
 // --- Sorrel, the red fox ------------------------------------------------------------
@@ -4530,11 +4657,6 @@ vec3 drawFace(vec3 base, vec3 r, float ear, inout float unlit) {
   c = mix(c, line, crow * front * 0.8);
   return c;
 }
-// Strands drawn along a lock: a few darker lines that wander a little.
-float elderStrands(float u, float v, float k) {
-  float s = u * k + 0.45 * sin(v * 9.0 + u * 17.0);
-  return lines(s, 0.08);
-}
 vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
   vec3 c = base;
   if (m == 1) {
@@ -4544,10 +4666,12 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[L_SKIN_WARM], smoothstep(0.5, 0.8, elderNoise(r * 70.0)) * 0.35);
   } else if (m == 2) {
     // white hair, combed into strands falling down round the head (and
-    // down the beard), a cool grey in their depths
+    // down the beard), a cool grey in their depths: clumps of fine strands
+    // (see hairFibre), a silvery strand here and there catching the light
     float a = atan(r.x, -(r.z + 0.01));
-    float st = lines(a * 34.0 + sin(r.y * 95.0 + a * 6.0) * 0.35, 0.1) * d.x;
-    c = mix(c, uPal[L_HAIR_SHADE], st * 0.5 + (1.0 - d.x) * 0.15);
+    vec2 hf = hairFibre(a * 8.0, r.y * 60.0, 0.5);
+    c = mix(c, uPal[L_HAIR_SHADE], min(1.0, hf.x * 0.8) * d.x + (1.0 - d.x) * 0.15);
+    c = mix(c, min(c * 1.1 + 0.05, vec3(1.0)), hf.y * 0.5 * d.x);
   } else if (m == 3 || m == 4) {
     // the robe: worn teal cloth (the sea-green under-robe down the V), the
     // outer robe's open edge turned back along the V; the bell sleeves
@@ -4589,10 +4713,11 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[L_ROBE_IN] * 0.8, band(d.y - 0.93, 0.006) * 0.7);
   } else if (m == 13) {
     // the long beard (d: x across, y down, w the inside): wavy clumps down
-    // its length, strands in them, a cool grey in its depths and on the inside
-    float clump = 0.5 + 0.5 * sin(d.x * 15.0 + sin(d.y * 7.0 + d.x * 4.0) * 1.6);
-    c = mix(c, uPal[L_HAIR_SHADE], smoothstep(0.55, 0.95, clump) * 0.18);
-    c = mix(c, uPal[L_HAIR_SHADE], elderStrands(d.x, d.y, 34.0) * 0.35);
+    // its length, fine strands in them (see hairFibre), a cool grey in its
+    // depths and on the inside
+    vec2 hf = hairFibre(d.x * 16.0, d.y * 14.0, 0.7);
+    c = mix(c, uPal[L_HAIR_SHADE], hf.x * 0.55);
+    c = mix(c, min(c * 1.1 + 0.05, vec3(1.0)), hf.y * 0.45);
     c = mix(c, uPal[L_HAIR_SHADE], step(0.5, d.w) * 0.45 + smoothstep(0.6, 1.0, d.y) * 0.12);
   } else if (m == 5) {
     // leggings: wrinkled at the ankles
@@ -4718,10 +4843,17 @@ float bunNoise(vec3 p) {
 }
 // Painted fur: short strokes running down him (the noise stretched along
 // y), a shade deeper and a shade lighter.
+// And through it the single hairs, short and fine, each a shade of its own
+// (where they'd be under a couple of pixels, nothing - the strokes alone).
 vec3 bunFur(vec3 c, vec3 q, float k) {
   float n = bunNoise(q * vec3(120.0, 48.0, 120.0)) * 0.6 + bunNoise(q * vec3(260.0, 110.0, 260.0) + 3.7) * 0.4;
   c = mix(c, uPal[N_FUR_DEEP], smoothstep(0.56, 0.86, n) * 0.42 * k);
-  return mix(c, uPal[N_FUR_LIGHT], smoothstep(0.42, 0.14, n) * 0.32 * k);
+  c = mix(c, uPal[N_FUR_LIGHT], smoothstep(0.42, 0.14, n) * 0.32 * k);
+  float sx = atan(q.x, q.z) * 40.0 + 0.5 * sin(q.y * 160.0 + q.x * 40.0);
+  float sk = (1.0 - smoothstep(0.35, 0.8, fwidth(sx))) * k;
+  float sh = hairHash(floor(sx) + floor(q.y * 40.0) * 7.0);
+  c *= 1.0 + sk * 0.12 * (sh - 0.5);
+  return mix(c, uPal[N_FUR_DEEP], sk * 0.14 * lines(sx, 0.1));
 }
 // Stitching: dashes along a line (along: distance along it in stitches).
 float bunStitch(float across, float along, float halfw) {
@@ -5075,8 +5207,15 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     // the ponytail)
     float on = smoothstep(0.2, 0.62, d.x);
     vec3 scalp = mix(uPal[K_SKIN_DEEP] * 0.75, uPal[2], 0.35);
-    float plait = lines(d.y / 0.0105 + 0.3 * skNoise(r * 400.0), 0.18);
+    float pv = d.y / 0.0105 + 0.3 * skNoise(r * 400.0);
+    float plait = lines(pv, 0.18);
     c = mix(c, c * 0.62, plait * on);
+    // (and the strands in each plait - see the braids below)
+    float sv = pv * 5.0;
+    float sk = 1.0 - smoothstep(0.35, 0.8, fwidth(sv));
+    float sh = hairHash(floor(sv) + 3.3);
+    c *= 1.0 + sk * on * (0.12 * (sh - 0.5) - 0.14 * lines(sv, 0.12));
+    gStrand = mix(1.0, 0.45 + 0.9 * sh, sk * on);
     c = mix(scalp, c, on);
     c = mix(c, uPal[9], smoothstep(0.4, 0.7, d.z));
     unlit = max(unlit, 0.15 * smoothstep(0.4, 0.7, d.z));
@@ -5090,6 +5229,14 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     float groove = lines(v, 0.16);
     c = mix(c, c * 0.5, groove);
     c = mix(c, c * 1.25 + 0.012, (1.0 - smoothstep(0.0, 0.32, abs(fract(v) - 0.5))) * 0.4);
+    // the strands in each plait, running with it: a fine dark line between
+    // them, each its own shade, wavering a little (and where they'd be
+    // under a couple of pixels, nothing - the plait's own tone)
+    float sv = v * 5.0 + 0.12 * sin(d.y * 11.0 + d.x * 300.0);
+    float sk = 1.0 - smoothstep(0.35, 0.8, fwidth(sv));
+    float sh = hairHash(floor(sv) + d.z * 31.0);
+    c *= 1.0 + sk * (0.14 * (sh - 0.5) - 0.16 * lines(sv, 0.12));
+    gStrand = mix(1.0, 0.45 + 0.9 * sh, sk);
     // (the ends, sealed, a touch lighter)
     c = mix(c, c * 1.15, smoothstep(0.9, 1.0, fract(d.x * 0.0)));
   } else if (m == 3) {
@@ -5241,10 +5388,17 @@ float tgStripes(float s, float across, float freq, float seed, float w) {
   return fill(d) * (1.0 - split) * step(0.02, width);
 }
 // Painted fur: short strokes running down him, a shade deeper and lighter.
+// And through it the single hairs, short and fine, each a shade of its own
+// (where they'd be under a couple of pixels, nothing - the strokes alone).
 vec3 tgFur(vec3 c, vec3 q, float k) {
   float n = tgNoise(q * vec3(110.0, 42.0, 110.0)) * 0.6 + tgNoise(q * vec3(240.0, 95.0, 240.0) + 3.7) * 0.4;
   c = mix(c, uPal[T_SHADE], smoothstep(0.55, 0.85, n) * 0.4 * k);
-  return mix(c, uPal[T_LIGHT], smoothstep(0.42, 0.15, n) * 0.45 * k);
+  c = mix(c, uPal[T_LIGHT], smoothstep(0.42, 0.15, n) * 0.45 * k);
+  float sx = atan(q.x, q.z) * 40.0 + 0.5 * sin(q.y * 150.0 + q.x * 40.0);
+  float sk = (1.0 - smoothstep(0.35, 0.8, fwidth(sx))) * k;
+  float sh = hairHash(floor(sx) + floor(q.y * 36.0) * 7.0);
+  c *= 1.0 + sk * 0.12 * (sh - 0.5);
+  return mix(c, uPal[T_SHADE], sk * 0.14 * lines(sx, 0.1));
 }
 // A stripe's colour: charcoal brown, a little warmer and softer at its
 // edges where the fur grows through.
@@ -5666,10 +5820,12 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[R_SKIN_DEEP], 0.25 * smoothstep(0.5, 0.8, kn));
     c = mix(c, uPal[R_DIRT], 0.25 * d.x * smoothstep(0.62, 0.78, rdNoise(r * 120.0 + 2.0)));
   } else if (m == 2) {
-    // short blonde hair: strands down each lock, darker at the roots
-    float s = rdNoise(vec3(r.x * 300.0, r.y * 60.0, r.z * 300.0));
-    c = mix(c, c * 0.78, 0.4 * smoothstep(0.55, 0.8, s));
-    c = mix(c, uPal[30], 0.3 * smoothstep(0.4, 0.15, s) * d.x);
+    // short blonde hair: clumps of fine strands down each lock (see
+    // hairFibre), a strand here and there catching the light, darker at the
+    // roots
+    vec2 hf = hairFibre(atan(r.x, r.z) * 9.0, r.y * 60.0, 0.45);
+    c = mix(c, c * 0.72, hf.x * 0.6);
+    c = mix(c, uPal[30], hf.y * 0.45 * d.x);
     c = mix(c, c * 0.8, 0.35 * (1.0 - d.x) * smoothstep(1.5, 1.42, d.y));
   } else if (m == 3) {
     // the teal tee: cotton, its crew collar ribbed
@@ -6066,6 +6222,14 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, mix(uPal[P_LINING], uPal[P_LINING] * 0.78, v), step(0.5, d.w));
   } else if (m == 11) {
     c = mix(c, uPal[P_FLAP], step(0.5, d.x));
+  } else if (m == 2) {
+    // his twists (r: as sculpted): each a rope of strands wound round it
+    // (see hairFibre), slanting, a deeper brown down between them, and
+    // the odd strand catching the light in his own warmer brown
+    float a = atan(r.x, r.z);
+    vec2 hf = hairFibre(a * 9.0 + r.y * 35.0, r.y * 70.0 - a * 3.0, 0.8);
+    c = mix(c, c * 0.5, min(1.0, hf.x * 1.1));
+    c = mix(c, uPal[30] * 1.3, hf.y * 0.65);
   }
   return c;
 }
@@ -6364,10 +6528,19 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, mix(uPal[E_HAIR_DEEP], uPal[E_HAIR_IN], smoothstep(0.35, 0.85, deep)), deep * 0.92);
     c = mix(c, uPal[E_HAIR_IN] * mix(1.0, 0.85, deep), inside * 0.8);
     gHairHi *= 1.0 - inside;
+    // and through every lock, the strands it's combed into (see
+    // hairFibre): a shade deeper between them, matte - no shine
+    vec2 hf = hairFibre(d.x * 30.0, d.y * 20.0, 0.35);
+    c = mix(c, uPal[E_HAIR_DEEP], hf.x * 0.5 * (1.0 - inside));
+    c = mix(c, c * 1.06 + 0.01, hf.y * 0.22 * (1.0 - inside));
   } else if (m == 2) {
-    // the bun, the fringe and the locks framing her face (r: as sculpted)
+    // the bun, the fringe and the locks framing her face (r: as sculpted),
+    // and the strands through them (see hairFibre)
     float deep = hairSculpt(r);
     c = mix(c, mix(uPal[E_HAIR_DEEP], uPal[E_HAIR_IN], smoothstep(0.6, 0.95, deep)), deep * 0.85);
+    vec2 hf = hairFibre(atan(r.x, r.z) * 8.0, r.y * 60.0, 0.35);
+    c = mix(c, uPal[E_HAIR_DEEP], hf.x * 0.35);
+    c = mix(c, c * 1.06 + 0.01, hf.y * 0.2);
   }
   return c;
 }
@@ -6632,12 +6805,14 @@ void main() {
     // see charDetail) - painted on, lit as the rest of the hair is, fuller
     // where they turn toward the light but never gone in its shade; matte,
     // no shine
-    float hl = gHairHi * mix(0.55, 1.0, smoothstep(-0.25, 0.5, dot(n, uLightDir)));
+    float hl = gHairHi * mix(0.55, 1.0, smoothstep(-0.25, 0.5, dot(n, uLightDir))) * mix(1.0, gStrand, 0.5);
     col = mix(col, uPal[30] * mix(sh, vec3(1.0), lit), hl * 0.75);
   }
   #elif !defined(FOX)
     // one restrained lighter tone where the curls face the light from above
-    float hl = smoothstep(0.58, 0.64, dot(n, uLightDir)) * smoothstep(0.25, 0.5, n.y);
+    // - in streaks along the strands, as hair catches it (gStrand: see
+    // hairFibre)
+    float hl = smoothstep(0.58, 0.64, dot(n, uLightDir)) * smoothstep(0.25, 0.5, n.y) * gStrand;
     col = mix(col, uPal[30], hl * 0.8);
   }
   #endif
@@ -9346,6 +9521,13 @@ export function makeToonMaterial(env, o = {}) {
   // brick in running bond on parts marked 0.55 (see brickBond)
   if (o.brick) defines.BRICK = '';
   if (o.leaf) defines.LEAF = '';
+  // masses of leaves on the leafy parts (see foliage): [clumps round, clumps
+  // up, how strongly, leaves per clump]
+  if (o.foliage) {
+    defines.FOLIAGE = '';
+    const f = o.foliage;
+    uniforms.uLeaf = { value: new THREE.Vector4(f[0], f[1], f[2] ?? 1, f[3] ?? 6) };
+  }
   if (o.cloth) {
     defines.CLOTH = '';
     uniforms.uCloth = { value: new THREE.Vector4(...o.cloth) };
