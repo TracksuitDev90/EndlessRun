@@ -83,6 +83,16 @@ export const CHARACTERS = [
     tint: ['#9fe3ef', '#2f86b8'],
     load: lazy(() => import('./fisher.js'), (m) => (env, asset) => new m.Fisher(env, asset)),
   },
+  {
+    id: 'specter',
+    name: 'Specter',
+    title: 'the ghost detective',
+    blurb: 'floats a few inches up · pipe smoke and a glass',
+    asset: 'assets/specter/',
+    card: 'assets/characters/specter.webp',
+    tint: ['#a8ecdc', '#3f8f88'],
+    load: lazy(() => import('./specter.js'), (m) => (env, asset) => new m.Specter(env, asset)),
+  },
 ];
 
 // (load(): fetch the module once, set def.make from it; one that failed is

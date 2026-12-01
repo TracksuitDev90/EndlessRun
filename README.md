@@ -18,7 +18,12 @@ training kimono and charcoal hakama, a red obi round his waist and a katana at
 his hip, who runs like a big cat runs down its prey and moves like a water
 bender — flowing, then brutally fast: flash steps across the lanes, whirling
 leaps, and now and then he draws on the run and carries the blade low behind
-him —
+him; or Specter, a short Victorian detective who's been dead since the 1800s
+and still dresses for work — a crooked tweed deerstalker, a checked capelet
+over an ochre waistcoat, a brass magnifying glass in his hand and a pipe at
+the corner of his smile — a ghost, translucent and glowing aquamarine, who
+floats a few inches over the road with wisps of him peeling off his heels (see
+[The ghost detective](#the-ghost-detective)) —
 and run into the screen through a storybook world that never stops changing:
 scenery unfolds out of the ground like a pop-up book as you approach, and every
 half-minute or so a great doorway appears — through it you can already see the
@@ -1723,7 +1728,7 @@ Append to the URL:
 | `?visit=2` | start on a later lap's look (0 = first time through) |
 | `?dream=12` | deal every world the dream of the n-th world (0–3 = none, 18+ = the deepest); each world still deals its own recipe |
 | `?seed=42` | reproducible layout |
-| `?runner=explorer` | who runs (`wayfarer`, `explorer`, `elder`, `bunny`, `skater`, `samurai`), over the one remembered — even one locked on the title screen |
+| `?runner=explorer` | who runs (`wayfarer`, `explorer`, `elder`, `bunny`, `skater`, `samurai`, `fisher`, `specter`), over the one remembered — even one locked on the title screen |
 | `?companion=dragon` | who runs with you (`fox`, the default, `dragon`, `pitcher`, `thistle`, `crab` or `knot`), over the one remembered; `none` runs alone |
 | `?god` | no collisions |
 | `?dpr=1.5` | force a pixel ratio (disables adaptive resolution) |
@@ -1987,8 +1992,9 @@ Each of them has their own hands and uses them their own way:
   her flips, the front one hooked round the board's rail when she ducks, and
   both slipped flat into her pockets when she stands about.
 
-(Reed's, the newest and still being finished, are sculpted fists, fingers
-and all, the right shut round his rod's cork grip;
+(Reed's are sculpted fists, fingers and all, the right shut round his rod's
+cork grip; Specter's are sculpted too, a ghost's long fingers - the right
+shut round the handle of his glass, the left hanging loose;
 Bramble's are a rabbit's paws and Birch's a tiger's, padded and clawed.) In a
 viewer, `tools/runner/view.html?runner=elder&at=handR&zoom=6` looks a hand in
 the face, and `&hands=fist|loose|open|relaxed|claw|hook|flat` holds both in a
@@ -2022,7 +2028,8 @@ down in a poof of sparks as a gust takes his beard, Bramble gives a happy
 little hop, ears springing up, tail going like anything, Hazel pops a
 shove-it, her board spinning a whole turn under her, and Birch draws in an
 iai flash — the blade whipping out in a cut — flicks it clean and slides it
-home. The arrow keys (or a
+home; Specter raises his glass to his eye and peers at you through it, then
+blows a puff of smoke. The arrow keys (or a
 sideways swipe) step through them in turn. On a tall screen the title camera
 stands back and looks down the road so the runner shows above the grid (the
 taller the screen, the further down it looks: the grid takes more of a
@@ -2178,6 +2185,7 @@ python3 tools/runner/elder.py      # the elder -> assets/elder/
 python3 tools/runner/bunny.py      # the bunny -> assets/bunny/
 python3 tools/runner/skater.py     # the skater -> assets/skater/
 python3 tools/runner/samurai.py    # the samurai -> assets/samurai/
+python3 tools/runner/specter.py    # the ghost detective -> assets/specter/
 python3 tools/characters/cards.py  # the title screen's cards (or name some: cards.py bunny)
 ```
 
@@ -3070,6 +3078,124 @@ and lie back in a dash or a jump. In the Gallery's sand he leaves a big cat's
 pugmark — a broad, three-lobed pad and four oval toes, no claws. With the fox
 riding on his shoulder, the arm under her stays down. His mesh is about 49k
 triangles; his simulation costs less per frame than the skater's.
+
+### The ghost detective
+
+![Specter turned round like his sheet, standing about and floating along; side on, the ochre of his waistcoat through the forearm that holds up his glass; from the chase camera slipping across a lane, his head leading and a wisp streaming the other way; folded low in a slide, the glass tucked to his chest](docs/specter.jpg)
+
+Specter, a short Victorian detective who's been dead since the 1800s and
+still dresses for work (`tools/runner/specter.py`, sculpted the way the
+others are to his four-view sheet, `tools/characters/specter-sheet.jpg`):
+about seven heads tall, 1.48 m to the top of his head and a little over
+1.55 m to the crown of his hat; lean and long in the shin. A handsome,
+angular face - high cheekbones with the cheeks falling in under them, a long
+straight nose, a firm jaw angled down to a square chin - and a small curled
+mustache, waxed up at its ends. The shader draws the rest: almond eyes with
+dark irises under a heavy upper lid, looking just ahead and a touch down;
+dark angular brows, his left lifted in an arch and his right drawn level and
+low; and a lopsided smile that rises to his left, where a bent briar pipe
+sits at the corner of it. Dark wavy hair falls out from under a crooked tweed
+deerstalker (lower over his right ear, tipped back a little, its ear flaps
+folded up flat against the crown and tied in a bow on top): a forelock over
+his right brow, curls over the tops of his ears, longer waves down his nape
+to his collar. A checked brown capelet hangs from a turned-down collar over
+his shoulders; under it a sleeveless coat of the same check, cut away down
+the front, a half-belt and a brass buckle across its back; an ochre
+waistcoat, pointed at the front, buttoned in brass, a brass watch chain
+looped between its pockets; a cream linen shirt, open at the throat, its
+sleeves rolled thick to just below the elbow and its tails hanging out under
+the waistcoat, split at the sides; brown wool knee breeches, full through the
+thigh and gathered into bands buttoned in brass below the knee. Bare feet,
+toes and all. In his right fist, a brass magnifying glass on a turned
+wooden handle. The tweed's check (blocks where the ground check's bands cross,
+a dark windowpane over them, a fine rust overcheck every third, the twill's
+diagonal ribs) is drawn by the shader and laid round him, so it rides every
+fold.
+
+**His flesh is a ghost's.** Everything of him that isn't clothes or carried -
+head, neck, ears, forearms, hands, shins and feet - is drawn by a pass of its
+own after everything solid (`FS_SPECTER_GHOST`, on the same skinned body: the
+body's triangles are split in two lists over the same vertices, so the solid
+pass, its ink hull and the ghost each draw only their own). It's translucent,
+so whatever's behind him shows through it - the road, the scenery, and his
+own clothes: seen side on, the warm ochre of his waistcoat through the
+forearm that holds up his glass. An aquamarine glow, lit softly, a deeper teal
+in its hollows; lighter and more solid toward his edges where you look
+through more of him, with a fine teal line on his very silhouette in place of
+the ink hull (a hull would show through him as a dark lining); and visibly
+uneven - drifting clouds of him thicker and thinner, slow streaks of light
+rising through him, his forearms thinnest of all, his face, hands and feet
+holding together best. In places he thins away to nothing, raggedly, the
+world showing through: the rim of his left ear, his right wrist between the
+cuff and the glass, a stretch of his left shin (and less, his right ear and
+right shin), the fades wandering a little as he goes. His eyes, brows and
+smile are drawn all but solid wherever they fall, so his expression always
+carries. He breathes - a little more or less there from moment to moment -
+and flickers when he's hit. His glow keeps its colour through Hell's drain;
+so do his waistcoat and his brass. His shadow is lighter where he is.
+
+**He floats.** He runs on the shared runner exactly as everyone else does -
+the same lanes on the same spring (CONFIG's 32/s), the same jump (1.6 m,
+0.64 s), the same slide, the same box to be hit in, at the same speed on the
+same curve and with the same companion perks: nothing of how he looks touches
+any of it, and he can't pass through anything. (Driven through the same
+inputs as Rowan, frame by frame at 60 fps, 30 fps and 30 fps with a hitch, his
+position, height and swept hit box match exactly. What a bridge overhead has
+to clear is the top of his hat, floating, by the shared rule.) Only his look
+floats: all of him is lifted about 10 cm off the road on his own bones, never
+touching it - his lowest toe stays 7 cm up through his stride at any speed
+and a few centimetres up through a slide - and there's no footfall: a
+buoyant stride, slower than a run and keyed rather than planted. As one knee
+comes forward the other bare foot trails behind, toes relaxed, then swings
+through as his body rises and settles in a shallow arc, twice a stride. He
+leans forward with his head tilted, as if something just ahead has caught
+his eye, his free arm swinging easy; the glass held as his sheet holds it,
+the upper arm drawn back at his side and the forearm level across the front
+of his waistcoat, the glass up before his chest, bobbing gently in his grip
+(on a spring of its own).
+
+- **Across a lane** his head and shoulders lead the turn, leaning into it and
+  looking where he's going, while his hips roll the other way on a slower
+  spring, so his heels - and the wisps off them - drift sideways for a
+  moment before they catch up.
+- **Over a jump** he gathers his knees up under him, his free arm out for
+  balance, and opens back into his stride as he comes down; he doesn't land
+  so much as settle, a soft give through the knees.
+- **Under a slide** he folds low over his knees, gliding, the glass tucked in
+  against his chest, the brim of his hat tipped forward and the smoke off
+  his pipe streaming back over him. His legs fold up under him before his
+  hips sink, and his hips rise again before his legs open out, so his toes
+  never reach the road.
+- **His capelet and his shirttail** hang on springs - the capelet's two sides
+  and its back off his shoulders, the shirt's tails front and back off his
+  hips - pushed back by the headwind and away from his own acceleration, so
+  they lift a beat after his shoulders move, float up as he rises over a
+  jump and settle as he comes down.
+- **Standing about** he floats, bobbing on the air, his bare feet hanging,
+  looking round with the glass up; picked on the title screen, he raises the
+  glass to his eye and peers at you through it, then blows a puff of smoke.
+
+**What drifts off him** (`src/game/haunt.js`, in his own space, blown back by
+a share of the air streaming past him - they're his, and cling to him, so
+they stay with him on screen, two draw calls, none while the air is clear):
+a thin curl of pearl-grey smoke rising off the pipe's bowl, a little puff at a
+time, each growing and thinning as it rises - straight up as he stands,
+bending back further the faster he goes, streaming back over him as he
+ducks - and every couple of seconds a proper puff blown out of the side of
+his mouth, big soft clouds that swell out to his right and drift back over
+his shoulder toward you, the ember in the bowl brightening as he draws on
+it; and narrow aquamarine wisps of him that peel away from his heels and the
+hair at his nape every fraction of a second as he goes - a strand drawn out
+of him for a moment, then let go to drift, curl and fade - streaming
+sideways against a lane change. They're drawn as ribbons turned to the
+camera, a deeper teal at their edges, so from behind, where you'll see them
+all run long, they read against the brightest road.
+
+His mesh is about 66k triangles; the low-gravity thruster's vapour comes off
+his hands as everyone's does. To work on him, `SPECTER_CACHE=<dir>
+python3 tools/runner/specter.py` keeps each garment's mesh and uses it
+again (`REBUILD=hair,hat` meshes those afresh); `?runner=specter` in the
+viewer (`&pose=idle|run|jump|slide`) turns him round like his sheet.
 
 ## The fox
 
@@ -4132,6 +4258,12 @@ src/game/                     game loop, player (the runners' shared core:
                               carried and sheathed and the arms that reach
                               for it, his tail and the obi's ends on
                               ropes, ears, and how he moves between them),
+                              specter (his palette, the float that stands
+                              in for a run, his poses, the capelet's and
+                              shirttail's springs, the glass in his grip,
+                              his flesh drawn by a ghost's pass of its own)
+                              and haunt (the smoke off his pipe and the
+                              wisps peeling off him),
                               hands (fingers that curl, spread and grip:
                               the shapes, and a spring for every digit),
                               kit (body geometry, sheet
