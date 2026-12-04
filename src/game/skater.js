@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials } from '../render/shaders.js';
-import { TAU, damp, clamp, smooth, Spring } from './rig.js';
+import { TAU, damp, clamp, smooth, Spring, segDir, slerpShare } from './rig.js';
 import { palette } from './kit.js';
 import { Player, C, mirror, hermite, HAND_KIT } from './player.js';
 import { CONFIG } from '../config.js';
@@ -1037,7 +1037,7 @@ export class Skater extends Player {
   // The duck: down onto her heels, folded over her knees, a hand on the
   // rail; and back up as it ends.
   poseSlide(s) {
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     const k = smooth(0.0, 0.18, u) * (1 - smooth(0.82, 1.0, u));
     const base = this.pRun;
@@ -1509,6 +1509,7 @@ export class Skater extends Player {
     _q.setFromRotationMatrix(_m);
     clav.matrixWorld.decompose(_v, _q2, _v2);
     _q2.invert().multiply(_q);
+    w = slerpShare(arm.quaternion, _q2, w);
     arm.quaternion.slerp(_q2, w);
     const cosE = clamp((ua * ua + fa * fa - d * d) / (2 * ua * fa), -1, 1);
     fore.rotation.x += (Math.PI - Math.acos(cosE) - fore.rotation.x) * w;
@@ -1618,6 +1619,8 @@ export class Skater extends Player {
         rest,
         len,
         dir0,
+        // each segment's way last frame (simulation space; see braidStep)
+        dir: dir0.map(() => new THREE.Vector3()),
         inHead: rest.map((p) => p.clone().sub(head)),
         bones: d.bones.map((nm) => this.b[nm]),
         p: Array.from({ length: n }, () => new THREE.Vector3()),
@@ -1716,10 +1719,15 @@ export class Skater extends Player {
     const tgx = -TA.x * TAIL.side, tgyA = -TA.y * TAIL.lift, tgz = -TA.z * TAIL.side;
     const groundY = (this.groundY || 0) - this.y + 0.012;
     const h = dt / steps;
-    const scale = h / this.braidH;
+    // (Verlet: a particle's velocity is its last move over the substep that
+    // made it - last frame's last substep, for this frame's first - so only
+    // the first is rescaled when the substep's length has changed)
+    const scale0 = h / this.braidH;
     this.braidH = h;
+    const r120 = 120 * h;
     const t0 = this.time - dt;
     for (let s = 0; s < steps; s++) {
+      const scale = s === 0 ? scale0 : 1;
       const u = (s + 1) / steps;
       const ts = t0 + h * (s + 1);
       for (const B of this.braids) {
@@ -1761,7 +1769,8 @@ export class Skater extends Player {
         B.q[0].copy(B.p[0]);
         for (let k = 1; k < n; k++) {
           const hk = B.hold[k];
-          if (hk > 0) B.p[k].lerp(_v.lerpVectors(B.tgt0[k], B.tgt[k], u), hk * 0.5);
+          // (drawn to where they sit as hard per second whatever the substep)
+          if (hk > 0) B.p[k].lerp(_v.lerpVectors(B.tgt0[k], B.tgt[k], u), 1 - Math.pow(1 - hk * 0.5, r120));
         }
       }
       // keep the tail together, but not in one line
@@ -1804,7 +1813,8 @@ export class Skater extends Player {
     for (const B of this.braids) {
       let Rp = _q2.copy(_q);
       for (let k = 0; k < B.n - 1; k++) {
-        _a.subVectors(B.p[k + 1], B.p[k]).applyQuaternion(Qi).normalize();
+        segDir(_a.subVectors(B.p[k + 1], B.p[k]), B.len[k], B.dir[k]);
+        _a.applyQuaternion(Qi);
         // (into the parent's frame)
         _a.applyQuaternion(this.qInv(Rp));
         const bone = B.bones[k];

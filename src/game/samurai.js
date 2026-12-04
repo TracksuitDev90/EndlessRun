@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials, makeWhiskerMaterial } from '../render/shaders.js';
-import { TAU, clamp, smooth, Spring } from './rig.js';
+import { TAU, clamp, smooth, Spring, segDir, slerpShare } from './rig.js';
 import { palette } from './kit.js';
 import { Player, C, mirror } from './player.js';
 import { CONFIG } from '../config.js';
@@ -248,15 +248,25 @@ export class Samurai extends Player {
     }
   }
 
+  // The arc's clock: seconds since take-off, at a climb of vy.
+  arcT(vy) {
+    if (vy > APEX) return (this.V0 - vy) / this.G;
+    if (vy > -APEX) return this.T1 + (APEX - vy) / this.GH;
+    return this.T1 + this.TH + (-APEX - vy) / this.G;
+  }
+
   // How far through the jump he is (0 take-off .. 1 landing), from the arc's
-  // speed: a fast-fall hurries it round.
+  // speed: a fast-fall hurries it round. (The plunge reaches the pose over a
+  // few frames - vyPose eases it in - but eased in speed, and the hang at
+  // the top of his arc turns a little speed into a lot of the jump: a
+  // fast-fall there ran his trick on by a sixth of it in a single frame. So
+  // after one the pose's clock eases after the arc's own instead (ffLag:
+  // how far behind it still is), as smoothly through the hang as anywhere.
+  // On the ground it holds where it landed, as vyPose does.)
   jumpU() {
-    const vy = this.vyPose;
-    let t;
-    if (vy > APEX) t = (this.V0 - vy) / this.G;
-    else if (vy > -APEX) t = this.T1 + (APEX - vy) / this.GH;
-    else t = this.T1 + this.TH + (-APEX - vy) / this.G;
-    return clamp(t / this.TT, 0, 1);
+    if (this.grounded && this.uHeld !== undefined) return this.uHeld;
+    const t = this.ffLag > 0 && !this.crashed ? this.arcT(this.vy) - this.ffLag : this.arcT(this.vyPose);
+    return (this.uHeld = clamp(t / this.TT, 0, 1));
   }
 
   // --- the look ---------------------------------------------------------------------
@@ -394,6 +404,8 @@ export class Samurai extends Player {
       rest,
       len,
       dir0,
+      // each segment's way last frame (simulation space; see ropeStep)
+      dir: dir0.map(() => new THREE.Vector3()),
       bones: names.map((nm) => this.b[nm]),
       parent: this.b[names[0]].parent,
       p: rest.map(() => new THREE.Vector3()),
@@ -408,6 +420,8 @@ export class Samurai extends Player {
     this.deck = this.deck || [];
     this.trick = this.trick || 'whirl';
     this.lastDt = 0;
+    this.ffLag = 0;
+    this.uHeld = undefined;
     this.dodgeT = 9;
     this.dodgeDir = 1;
     this.greetT = 9;
@@ -431,6 +445,8 @@ export class Samurai extends Player {
 
   update(dt, speed, groundAt) {
     this.lastDt = dt;
+    // (a fast-fall's lag behind the arc, closing at vyPose's own rate)
+    if (this.ffLag > 0) this.ffLag = this.grounded || this.crashed ? 0 : this.ffLag * Math.exp(-dt * 9);
     this.swordStep(dt);
     this.dodgeT += dt;
     this.greetT += dt;
@@ -536,6 +552,7 @@ export class Samurai extends Player {
       this.trick = this.deck.pop();
     }
     super.jump();
+    this.ffLag = 0;
     this.jumpSide = this.nextSide || (Math.random() < 0.5 ? -1 : 1);
     this.nextSide = 0;
     this.lash.v += 6;
@@ -550,6 +567,8 @@ export class Samurai extends Player {
 
   onFastFall() {
     this.lash.v += 5;
+    // (where the pose's clock was, against where the arc's is now: see jumpU)
+    if (!(this.ffLag > 0)) this.ffLag = Math.max(0, this.arcT(this.vy) - this.arcT(this.vy + this.vyOff));
   }
 
   startSlide() {
@@ -852,7 +871,7 @@ export class Samurai extends Player {
   // out of it at the end - drawing as he rises, sometimes. Drawn: a low cut
   // forward as he goes down, the blade held low and level after it.
   poseSlide(s, t) {
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     const k = snap(0.0, 0.14, u) * (1 - smooth(0.74, 0.98, u));
     // (and out of it not by standing up but driving forward, low, into his
@@ -1156,8 +1175,12 @@ export class Samurai extends Player {
     }
     // right on the hilt
     let onHilt = S.hold * live;
-    // (crouched in the duck, sheathed: his hand on the hilt, ready)
-    if (S.state === 'in') onHilt = Math.max(onHilt, (W.slide / tot) * smooth(0.05, 0.2, this.slideU ?? 1) * (1 - smooth(0.72, 0.9, this.slideU ?? 1)) * live);
+    // (crouched in the duck, sheathed: his hand on the hilt, ready - and on
+    // it however the sword's coming or going as he ducks: still on it as he
+    // draws from there, rising out of the duck, and kept on it as a sheathe
+    // finishes in the duck, rather than let go of for a frame and snatched
+    // back)
+    if (S.state !== 'out') onHilt = Math.max(onHilt, (W.slide / tot) * smooth(0.05, 0.2, this.slideU ?? 1) * (1 - smooth(0.72, 0.9, this.slideU ?? 1)) * live);
     if (onHilt > 0.01) {
       _m.copy(this.b.sword.matrixWorld).multiply(this.relHeldInv.R);
       this.armTo('R', _m, _v3.set(1, -0.5, 0.2), onHilt);
@@ -1196,15 +1219,16 @@ export class Samurai extends Player {
     _q.setFromRotationMatrix(_m3);
     clav.matrixWorld.decompose(_v, _q2, _v2);
     _q2.invert().multiply(_q);
-    arm.quaternion.slerp(_q2, w);
+    const wa = slerpShare(arm.quaternion, _q2, w);
+    arm.quaternion.slerp(_q2, wa);
     const cosE = clamp((ua * ua + fa * fa - d * d) / (2 * ua * fa), -1, 1);
-    fore.rotation.x += (Math.PI - Math.acos(cosE) - fore.rotation.x) * w;
+    fore.rotation.x += (Math.PI - Math.acos(cosE) - fore.rotation.x) * wa;
     arm.updateMatrixWorld(true);
     // the hand turned as the frame turns it
     H.decompose(_v, _q, _v2);
     fore.matrixWorld.decompose(_v, _q2, _v2);
     _q2.invert().multiply(_q);
-    hand.quaternion.slerp(_q2, w);
+    hand.quaternion.slerp(_q2, slerpShare(hand.quaternion, _q2, w));
     hand.updateMatrixWorld(true);
   }
 
@@ -1309,9 +1333,17 @@ export class Samurai extends Player {
     const gx = -this.frameAcc.x, gy = -9.8 * this.gk - this.frameAcc.y, gz = -this.frameAcc.z;
     const groundY = (this.groundY || 0) - this.y + 0.03;
     const h = dt / steps;
-    const scale = h / this.ropeH;
+    // (Verlet: a particle's velocity is its last move over the substep that
+    // made it - last frame's last substep, for this frame's first - so only
+    // the first is rescaled when the substep's length has changed; and the
+    // damping and the tail's pull to its curve, tuned per 1/120 s substep,
+    // are kept per second whatever the substep)
+    const scale0 = h / this.ropeH;
     this.ropeH = h;
+    const r120 = 120 * h;
+    const keepObi = Math.pow(0.985, r120), keepTail = Math.pow(0.97, r120);
     for (let s = 0; s < steps; s++) {
+      const scale = s === 0 ? scale0 : 1;
       for (const R of this.ropes) {
         const obi = R.kind === 'obi';
         const kd = obi ? 0.9 : 0.55;
@@ -1322,7 +1354,7 @@ export class Samurai extends Player {
           const ax = gx + kd * (airX - vx) + fl;
           const ay = gy * (obi ? 1 : 0.6) + kd * (airY - vy);
           const az = gz + kd * (airZ - vz);
-          const damp = obi ? 0.985 : 0.97;
+          const damp = obi ? keepObi : keepTail;
           const nx = p.x + (p.x - q.x) * scale * damp + ax * h * h;
           const ny = p.y + (p.y - q.y) * scale * damp + ay * h * h;
           const nz = p.z + (p.z - q.z) * scale * damp + az * h * h;
@@ -1334,7 +1366,7 @@ export class Samurai extends Player {
         if (!obi) {
           // held toward its curve: firmly at the root, loosely at the end
           for (let k = 1; k < R.n; k++) {
-            const hk = 0.3 * Math.pow(1 - k / R.n, 1.4) + 0.025;
+            const hk = 1 - Math.pow(1 - (0.3 * Math.pow(1 - k / R.n, 1.4) + 0.025), r120);
             R.p[k].lerp(R.tgt[k], hk);
           }
         }
@@ -1360,7 +1392,8 @@ export class Samurai extends Player {
       R.parent.matrixWorld.decompose(_v, _q, _v2);
       let Rp = _q2.copy(_q);
       for (let k = 0; k < R.n - 1; k++) {
-        _a.subVectors(R.p[k + 1], R.p[k]).applyQuaternion(Qi).normalize();
+        segDir(_a.subVectors(R.p[k + 1], R.p[k]), R.len[k], R.dir[k]);
+        _a.applyQuaternion(Qi);
         _a.applyQuaternion(_q.copy(Rp).invert());
         const bone = R.bones[k];
         bone.quaternion.setFromUnitVectors(R.dir0[k], _a);

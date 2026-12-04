@@ -261,7 +261,9 @@ export class Cloth {
   // optimised once and stay optimised, and allocate nothing.)
   step(dt, f) {
     if (dt <= 0) return;
-    const steps = Math.min(8, Math.max(1, Math.ceil(dt / STEP - 0.01)));
+    // (a tenth over STEP is let through, so a frame the pacer has nudged a
+    // hair past 1/60 doesn't flip between two substeps and three)
+    const steps = Math.min(8, Math.max(1, Math.ceil(dt / STEP - 0.1)));
     const h = dt / steps;
     this.subH = h;
     this.subKeep = Math.exp(-(f.damp ?? 0.35) * h);

@@ -456,7 +456,7 @@ export class Specter extends Player {
   // A slide: folded low over his knees, gliding, the glass tucked against
   // his chest, the brim of his hat tipped forward.
   poseSlide(s, t) {
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     // (his legs fold up under him before his hips sink, and his hips rise
     // again before his legs open out: his toes never reach the road)

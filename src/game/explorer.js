@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials } from '../render/shaders.js';
-import { clamp, smooth, Spring } from './rig.js';
+import { clamp, smooth, Spring, turnRem } from './rig.js';
 import { Cloth } from './cloth.js';
 import { palette, setColliders, sheetGeometry, writeSheet } from './kit.js';
 import { Player, C, mirror, hermite, HAND_KIT } from './player.js';
@@ -748,7 +748,7 @@ export class Explorer extends Player {
   poseSlide(s, t) {
     // (how far through the slide she is; cut short by a jump it holds where
     // it was while the slide fades out, instead of leaping to its end)
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     const pop = smooth(0.68, 1, u);
     const rattle = (Math.sin(t * 47) * 0.6 + Math.sin(t * 29 + 1.3) * 0.4) * (1 - pop);
@@ -882,8 +882,8 @@ export class Explorer extends Player {
     }
     // (a crash takes over: let the spins go)
     const live = 1 - cw;
-    const pitch = (P.value % (Math.PI * 2)) * live;
-    const yaw = (Y.value % (Math.PI * 2)) * live;
+    const pitch = turnRem(P.value) * live;
+    const yaw = turnRem(Y.value) * live;
     const b = this.body;
     // the handspring's spring off her hands
     b.position.y += this.hsLift * this.w.jump * live;
@@ -920,7 +920,7 @@ export class Explorer extends Player {
       return;
     }
     P.t += dt;
-    const u = 1 - this.slideT / CONFIG.slide.time;
+    const u = this.slideProgress();
     const r = Math.random;
     const heel = _dh.setFromMatrixPosition(this.b[this.slideSide > 0 ? 'footL' : 'footR'].matrixWorld);
     heel.y = 0.06;
