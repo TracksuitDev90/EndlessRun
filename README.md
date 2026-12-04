@@ -1785,7 +1785,25 @@ Append to the URL:
   small methods called with integers only: as one big function of nested
   loops V8 kept cycling it in and out of optimisation, running it mostly
   unoptimised and boxing every float it touched (~50 KB of garbage a frame,
-  and the GC pauses that come with it); now it allocates nothing.
+  and the GC pauses that come with it); now it allocates nothing. Its
+  particles and constraints are kept in `Float64Array`s: JavaScript does its
+  arithmetic in doubles, and every read and write of a `Float32Array` was a
+  conversion — the solver runs about a quarter quicker without them.
+- **The same motion at any frame rate.** Every spring in the game (`Spring`
+  in `src/game/rig.js`: the follow-through on the body, hair, ears, sleeves,
+  satchels and the poses' blend weights) was tuned by eye as an implicit
+  Euler step taken 60 times a second, and an implicit Euler spring moves
+  differently at every other step size — taken 30 times a second it rang
+  slower and deader, at 120 livelier, and a dropped frame gave it a hiccup
+  of its own. Relative to a target held over a step, one tuned step is a
+  linear map of (offset, velocity); a step of any length is that map raised
+  to the power dt / (1/60), worked out from its two eigenvalues and cached
+  until the rate, damping or step really changes. So the tuned motion is
+  exact at 30, 60, 90 or 120 fps and through a hitch. The ropes of particles
+  (the samurai's tail and obi, the skater's braids, the fisher's catch)
+  rescale their first substep's velocity when the substep's length changes
+  and keep their damping per second, and the number of substeps a frame
+  never flickers between two counts on the pacer's tiny corrections.
 - **Cheap, painterly shading.** Hand-written toon shader with a per-world
   lighting model: terminator softness and wrap (harsh vs soft worlds), rim /
   back light, low-lying mist, leaf dapple, an analytic wall shadow, colour
@@ -1848,8 +1866,13 @@ Append to the URL:
   and on a fast screen with room to spare it steps up once. If stepping down
   doesn't make frames any quicker or drop fewer (the browser holding the
   rate down, or a bottleneck that isn't pixels) the resolution is put back.
-  It never changes the frame rate. What it settles on is remembered on the
-  device; the next session starts a notch above it. Resizes happen at most
+  It never changes the frame rate. It goes down to one pixel per CSS pixel,
+  and one notch under (0.75) only for a device still too slow there — and,
+  like every step down, only if it really makes frames quicker. What it
+  settles on is remembered on the device; the next session starts a notch
+  above it. A first visit on a GPU known to be slow (`gpuClass`: older Mali
+  and Adreno, PowerVR, software renderers) starts at one pixel per CSS
+  pixel, rather than spending its first run stuttering its way down. Resizes happen at most
   once a frame, only when the size really changed, in a single reallocation
   (`setDrawingBufferSize`), and always at the top of a frame before it's
   drawn — resizing a canvas clears it, and one resized after the frame was
@@ -1909,6 +1932,19 @@ Everything else comes behind it.
 - **The rest of the cast** arrive behind the title screen, one at a time,
   and are let in a step at a time between its frames; a card says when
   they're still coming, and when a download failed (tap to try again).
+- **Kept on the device** (`sw.js`, registered by `src/core/offline.js` once
+  the title screen is up). A versioned URL names those exact bytes for good,
+  so a service worker keeps every versioned file as it's fetched (and the
+  typeface's) and answers from what it kept from then on: a second visit
+  fetches only `index.html` — on a slow connection, the difference between
+  seconds of loading and none — and with no connection at all the game
+  still starts. The page itself is asked of the network first, so an update
+  shows on the next visit; if the network hasn't answered within three
+  seconds, or can't, the copy kept last time is used. When a file's version
+  changes, the copy of the old one is let go. What the first visit fetched
+  before the worker was there is handed to it to keep, from the browser's
+  cache rather than the network again. Not registered on a local address
+  (a development server), unless asked with `?sw`; `?nosw` lets go of it.
 - **Versions.** Every file's URL carries a hash of what's in it (`?v=`): an
   import map in `index.html` for the modules, and a table for the models,
   cards and stylesheet. GitHub Pages lets a browser keep a file for ten
@@ -1917,7 +1953,8 @@ Everything else comes behind it.
   keeps its URL (and its place in the cache) from one update to the next.
   After changing any module, model, card or the stylesheet, run
   `python3 tools/preload.py` (it rewrites that part of `index.html` and the
-  gzipped models; `--check` says whether they're up to date).
+  gzipped models; `--check` says whether they're up to date) — a device
+  that has kept a file goes on using it until its version changes.
 
 The doorway effect renders in two passes while a door is in view: the doorway
 shape writes a stencil mask and the *next* world draws only inside it; then the
@@ -4221,9 +4258,12 @@ bought until he has some (the Companions menu says they're still to come).
 
 ```
 index.html, css/style.css     page shell, overlay UI
+sw.js                         the service worker: versioned files kept on the device
 src/config.js                 every gameplay / feel / camera tunable
 src/main.js                   boot, render loop, adaptive resolution, input wiring
-src/core/                     input (swipes + keys), ambient audio, seeded RNG
+src/core/                     input (swipes + keys), ambient audio, seeded RNG, frame
+                              pacing, adaptive resolution, the service worker's
+                              registration (offline.js)
 src/game/prep.js              the work done ahead of time, a step at a time between
                               frames: worlds built, compiled and put on the GPU, the
                               rest of the cast let in (see Loading)

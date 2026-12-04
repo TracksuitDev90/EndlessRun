@@ -31,8 +31,8 @@ const STEP = 1 / 120;
 
 // Smooth 2D gradient noise in [-1, 1] (seeded permutation, quintic fade).
 const PERM = new Uint8Array(512);
-const GX = new Float32Array(256);
-const GY = new Float32Array(256);
+const GX = new Float64Array(256);
+const GY = new Float64Array(256);
 {
   let s = 0x2c9a17;
   const rnd = () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) | 0) >>> 0) / 4294967296;
@@ -70,14 +70,14 @@ export class Cloth {
     this.cols = cols;
     this.rows = rows;
     this.n = n;
-    this.p = new Float32Array(n * 3);
-    this.q = new Float32Array(n * 3);
-    this.nrm = new Float32Array(n * 3);
-    this.skin = new Float32Array(n * 3); // where the body would carry each particle (this frame)
-    this.skinPrev = new Float32Array(n * 3); // ...and last frame
-    this.leash = new Float32Array(rows).fill(Infinity); // how far it may stray from there, by row
-    this.pinA = new Float32Array(cols * 3);
-    this.pinB = new Float32Array(cols * 3);
+    this.p = new Float64Array(n * 3);
+    this.q = new Float64Array(n * 3);
+    this.nrm = new Float64Array(n * 3);
+    this.skin = new Float64Array(n * 3); // where the body would carry each particle (this frame)
+    this.skinPrev = new Float64Array(n * 3); // ...and last frame
+    this.leash = new Float64Array(rows).fill(Infinity); // how far it may stray from there, by row
+    this.pinA = new Float64Array(cols * 3);
+    this.pinB = new Float64Array(cols * 3);
     this.colliders = [];
     this.prev = []; // ...as they were last frame
     this.live = []; // ...part way between, this substep
@@ -98,7 +98,7 @@ export class Cloth {
     this.cFront = 0;
     this.cFloor = 0;
     // gusts grow toward the hem
-    this.gustRow = Float32Array.from({ length: rows }, (_, j) => 0.2 + 0.8 * Math.pow(j / (rows - 1), 1.3));
+    this.gustRow = Float64Array.from({ length: rows }, (_, j) => 0.2 + 0.8 * Math.pow(j / (rows - 1), 1.3));
     // the soft walls (see collide): how far in front of and behind the pins
     // the front wall and the sloping ceiling start
     this.frontOff = 0.15;
@@ -140,15 +140,15 @@ export class Cloth {
     for (let j = 1; j < rows; j += 2) for (let i = 0; i < cols - 4; i++) add(id(i, j), id(i + 4, j), 0.12);
     this.cA = Uint16Array.from(A);
     this.cB = Uint16Array.from(B);
-    this.cL = Float32Array.from(L);
-    this.cK = Float32Array.from(K);
+    this.cL = Float64Array.from(L);
+    this.cK = Float64Array.from(K);
     // (the same ends as offsets into the position array)
     this.cA3 = Uint16Array.from(A, (a) => a * 3);
     this.cB3 = Uint16Array.from(B, (b) => b * 3);
     this.pinned3 = cols * 3;
 
     // tether every particle to the pin at the top of its column
-    this.tether = new Float32Array(n);
+    this.tether = new Float64Array(n);
     for (let i = 0; i < cols; i++) {
       let len = 0;
       for (let j = 1; j < rows; j++) {

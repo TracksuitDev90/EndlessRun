@@ -51,7 +51,10 @@ export function gpuClass(renderer) {
 }
 
 export class Quality {
-  // o: { deviceDpr, minDpr, fixedDpr }
+  // o: { deviceDpr, minDpr, fixedDpr, firstDpr }
+  // (firstDpr: where a device with nothing saved starts - a GPU known to be
+  // slow starts low, rather than spending its first run stuttering its way
+  // down a notch at a time)
   constructor(o) {
     this.maxDpr = o.deviceDpr;
     this.minDpr = Math.min(o.minDpr ?? 1, o.deviceDpr);
@@ -69,6 +72,7 @@ export class Quality {
     let dpr = o.fixedDpr || o.deviceDpr;
     const saved = this.fixed ? null : this.load();
     if (saved !== null) dpr = Math.min(this.maxDpr, Math.max(this.minDpr, saved + STEP));
+    else if (!this.fixed && o.firstDpr) dpr = Math.min(dpr, Math.max(this.minDpr, o.firstDpr));
     this.dpr = snap(dpr);
     // (a notch above what was saved: saved again once it has held)
     this.saved = saved === null || saved === this.dpr;

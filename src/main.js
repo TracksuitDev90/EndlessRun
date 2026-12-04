@@ -14,6 +14,7 @@ import { Ambient } from './core/audio.js';
 import { UI } from './ui/ui.js';
 import { FramePacer } from './core/pacer.js';
 import { Quality, gpuClass } from './core/quality.js';
+import { keepOffline } from './core/offline.js';
 
 // Query flags: ?debug (stats + N: next door, G: god mode), ?world=<id>,
 // ?visit=<n> (start on a later lap's look), ?dream=<x> (pin the dream depth,
@@ -128,7 +129,7 @@ async function boot() {
 
   shared.uMarks.value = makeMarksTexture();
   shared.uNoise.value = makeNoiseTexture();
-  const gpu = gpuClass(renderer); // (named in the ?debug overlay)
+  const gpu = gpuClass(renderer); // (named in the ?debug overlay; a slow one starts at a lower resolution)
 
   // the first world built and indexed as soon as its module's here, a slice
   // at a time, while the models are still coming
@@ -182,6 +183,7 @@ async function boot() {
     deviceDpr: Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio),
     minDpr: CONFIG.minPixelRatio,
     fixedDpr: params.dpr ? Math.min(params.dpr, 3) : 0,
+    firstDpr: gpu.tier === 'low' ? 1 : 0,
   });
 
   // Resizing reallocates the canvas (and its multisampled buffers), so it is
@@ -403,6 +405,8 @@ async function boot() {
   ui.loaded();
   ui.showTitle(true);
   performance.mark('er:title');
+  // (the next visit loads from the device: see core/offline.js)
+  if (!params.manual) keepOffline();
 
   // --- the rest of the cast -------------------------------------------------------
   // Behind the title screen: everyone else's module and model are fetched,
