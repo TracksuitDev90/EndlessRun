@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials } from '../render/shaders.js';
-import { TAU, clamp, smooth, Spring } from './rig.js';
+import { TAU, clamp, smooth, Spring, turnRem, slerpShare } from './rig.js';
 import { Cloth } from './cloth.js';
 import { palette, setColliders, sheetGeometry, writeSheet } from './kit.js';
 import { Player, C, hermite, HAND_KIT } from './player.js';
@@ -601,14 +601,24 @@ export class Elder extends Player {
     }
     // a stick planted in the world stays where it is as he goes past it
     // (sliding back no faster than slip m/s: at full tilt it would be gone
-    // in a frame - this way the push still shows)
+    // in a frame - this way the push still shows; and skidding sideways
+    // with him no faster than PLANT_SLIP_X through a lane change: held where
+    // it struck, a change of lanes left it two metres off to the side, out
+    // of his reach - his arm hung stretched out after it, then snapped back
+    // in as it let go)
+    // (it lets go only once a frame has been drawn with it faded all the way
+    // out - its hold on the hand is nothing only at dur itself: let go the
+    // moment its time was up, the last frame drawn still had a sixth of
+    // its pull at 60 fps, half at 30, and the hand leapt)
     const P = this.plant;
     if (P.on) {
-      P.t += dt;
-      P.tip.x -= this.vx * dt;
-      P.tip.z += Math.min(this.speed, P.slip) * dt;
-      P.tip.y = P.ground - this.y;
-      if (P.t > P.dur) P.on = false;
+      if (P.t >= P.dur) P.on = false;
+      else {
+        P.t = Math.min(P.dur, P.t + dt);
+        P.tip.x -= clamp(this.vx, -PLANT_SLIP_X, PLANT_SLIP_X) * dt;
+        P.tip.z += Math.min(this.speed, P.slip) * dt;
+        P.tip.y = P.ground - this.y;
+      }
     }
   }
 
@@ -1081,7 +1091,7 @@ export class Elder extends Player {
   // dragging his stick along the road behind him like a skid (a trail of
   // dust off its tip) - then hauls himself back up.
   poseSlide(s, t) {
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     const pop = smooth(0.72, 1, u);
     const sink = smooth(0, 0.12, u);
@@ -1162,7 +1172,7 @@ export class Elder extends Player {
       const e = S.ease ? S.ease(u) : u * u * (3 - 2 * u);
       S.value = u >= 1 ? S.to : S.from + (S.to - S.from) * e;
     }
-    const pitch = (S.value % TAU) * (1 - cw);
+    const pitch = turnRem(S.value) * (1 - cw);
     if (pitch !== 0) {
       const b = this.body;
       _q.setFromAxisAngle(_X.set(1, 0, 0), pitch);
@@ -1348,10 +1358,11 @@ export class Elder extends Player {
     _q.setFromRotationMatrix(_m);
     _q2.setFromRotationMatrix(_m2.extractRotation(b.clavL.matrixWorld)).invert();
     _q.premultiply(_q2);
-    b.armL.quaternion.slerp(_q, w);
+    const wa = slerpShare(b.armL.quaternion, _q, w);
+    b.armL.quaternion.slerp(_q, wa);
     const cosE = clamp((ua * ua + fa * fa - d * d) / (2 * ua * fa), -1, 1);
     const elbow = Math.PI - Math.acos(cosE);
-    b.foreL.rotation.x += (elbow - b.foreL.rotation.x) * w;
+    b.foreL.rotation.x += (elbow - b.foreL.rotation.x) * wa;
     b.armL.updateMatrixWorld(true);
   }
 
@@ -1673,6 +1684,8 @@ const VAULT_STICK = [0.55, 0.05, -0.85, -0.3, 0.45];
 // his hands are a stick's length off the road. (Lateral channels are per-side
 // magnitudes, as everywhere.)
 const POLE_PIVOT = 0.8;
+// how fast a planted stick skids sideways with him (m/s): see the plant in update
+const PLANT_SLIP_X = 3;
 const POLE_T = [0, 0.14, 0.3, 0.44, 0.56, 0.68, 0.82, 1];
 const POLE = {
   hipPitch: [0.1, 0.05, 0, -0.02, -0.02, -0.05, 0.05, 0.08],

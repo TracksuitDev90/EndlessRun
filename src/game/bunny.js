@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials, makeWhiskerMaterial } from '../render/shaders.js';
-import { TAU, clamp, smooth, Spring } from './rig.js';
+import { TAU, clamp, smooth, Spring, turnRem } from './rig.js';
 import { palette } from './kit.js';
 import { Player, C, mirror, hermite, merge } from './player.js';
 import { CONFIG } from '../config.js';
@@ -889,7 +889,7 @@ export class Bunny extends Player {
   // The dive roll (see DIVE, TUCK, CROUCH, STAND): the shape follows how far
   // through the slide he is; the roll over turns him (startSlide).
   poseSlide(s, t) {
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     const k1 = smooth(0.04, 0.16, u);
     const k2 = smooth(0.58, 0.72, u);
@@ -977,9 +977,9 @@ export class Bunny extends Player {
     // no twist side-on)
     const twist = this.twist * this.w.jump * live * (1 - (this.flyW || 0));
     if (twist !== 0) turnAbout(b, _q.setFromAxisAngle(AY, twist), TILT_PIVOT);
-    const pitch = (this.spins.pitch.value % TAU) * live;
+    const pitch = turnRem(this.spins.pitch.value) * live;
     if (pitch !== 0) turnAbout(b, _q.setFromAxisAngle(AX, pitch), this.spins.pitch.pivot, ROLL_FWD);
-    const roll = (this.spins.roll.value % TAU) * live;
+    const roll = turnRem(this.spins.roll.value) * live;
     if (roll !== 0) turnAbout(b, _q.setFromAxisAngle(AZ, roll), FLIP_PIVOT);
     // the side flip side-on: he snaps round to face across the road as he
     // springs - so the flip, turning about his own front-to-back, turns him
@@ -1002,7 +1002,11 @@ export class Bunny extends Player {
       b.updateWorldMatrix(false, true);
       let lo = Infinity;
       for (const [bn, x, y, z] of CLEAR) lo = Math.min(lo, _v2.set(x, y, z).applyMatrix4(this.b[bn].matrixWorld).y);
-      if (lo < 0.03) b.position.y += 0.03 - lo;
+      // (the clearance comes in as he starts to turn over, so the first
+      // frame of the roll doesn't hop him the whole of it at once)
+      const turned = Math.min(Math.abs(pitch), TAU - Math.abs(pitch));
+      const clear = 0.03 * Math.min(1, turned / 0.35);
+      if (lo < clear) b.position.y += clear - lo;
       this.rollAmt = Math.min(1, Math.abs(Math.sin(pitch * 0.5)) * 1.6) * this.w.slide;
     }
   }

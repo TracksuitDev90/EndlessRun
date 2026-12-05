@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials } from '../render/shaders.js';
-import { TAU, clamp, smooth, Spring } from './rig.js';
+import { TAU, clamp, smooth, Spring, slerpShare } from './rig.js';
 import { palette } from './kit.js';
 import { Player, C, mirror, merge } from './player.js';
 import { CONFIG } from '../config.js';
@@ -281,6 +281,11 @@ const GESTURE_DUR = { glance: 1.0, scan: 1.25, jig: 0.7, heft: 1.15 };
 const FIGHT = { every: [0.9, 1.8], dur: [0.35, 0.4], rate: 21 };
 // (a fish too small to see: how a dropped one is hidden)
 const HIDDEN = 1e-3;
+// the new catch's thrash as it's reeled in (amp at the end of the reel, and
+// how fast), and how long that takes to die away once it's on the line
+const REEL_AMP = 0.1;
+const REEL_RATE = 30;
+const REEL_FADE = 0.3;
 
 // Deal from a deck of 0..n-1, refilled and shuffled whenever it's empty -
 // never the one just had (last).
@@ -530,6 +535,7 @@ export class Fisher extends Player {
     this.dodgeDir = 1;
     this.takeoffT = 9;
     if (this.fish) this.fish.ready = false;
+    this.reelFade = 0;
     for (const s of [this.twist, this.tailS, this.finS, this.rodBob, this.rodSway]) s?.reset();
     for (const s of Object.values(this.packS || {})) s.reset();
     this.prevAng = null;
@@ -854,7 +860,7 @@ export class Fisher extends Player {
   // on a wet slipway, his free arm out behind for balance, the rod held up
   // on his shoulder out of the way, leaning back a little.
   poseSlide(s, t) {
-    if (this.slideT > 0) this.slideU = 1 - clamp(this.slideT / CONFIG.slide.time, 0, 1);
+    if (this.slideT > 0) this.slideU = this.slideProgress();
     const u = this.slideU ?? 1;
     const k = smooth(0.0, 0.12, u) * (1 - smooth(0.78, 1.0, u));
     s.fill(0);
@@ -1199,14 +1205,15 @@ export class Fisher extends Player {
     _q.setFromRotationMatrix(_m3);
     clav.matrixWorld.decompose(_v, _q2, _v2);
     _q2.invert().multiply(_q);
-    arm.quaternion.slerp(_q2, w);
+    const wa = slerpShare(arm.quaternion, _q2, w);
+    arm.quaternion.slerp(_q2, wa);
     const cosE = clamp((ua * ua + fa * fa - d * d) / (2 * ua * fa), -1, 1);
-    fore.rotation.x += (Math.PI - Math.acos(cosE) - fore.rotation.x) * w;
+    fore.rotation.x += (Math.PI - Math.acos(cosE) - fore.rotation.x) * wa;
     arm.updateMatrixWorld(true);
     H.decompose(_v, _q, _v2);
     fore.matrixWorld.decompose(_v, _q2, _v2);
     _q2.invert().multiply(_q);
-    hand.quaternion.slerp(_q2, w);
+    hand.quaternion.slerp(_q2, slerpShare(hand.quaternion, _q2, w));
     hand.updateMatrixWorld(true);
   }
 
@@ -1309,17 +1316,27 @@ export class Fisher extends Player {
     const gx = -this.frameAcc.x * 0.22, gy = -9.8 * this.gk - this.frameAcc.y * 0.15, gz = -this.frameAcc.z * 0.15;
     const h = dt / steps;
     const t0 = F.tip;
+    // (Verlet: its velocity is its last move over the substep that made it -
+    // last frame's last substep, for this frame's first - so the first is
+    // rescaled when the substep's length has changed; and its damping, tuned
+    // per 1/120 s substep, is kept per second whatever the substep)
+    const scale0 = h / this.fishH;
+    const damp = Math.pow(0.94, 120 * h);
     for (let s = 0; s < steps; s++) {
       // the tip moves through the step
       const k = (s + 1) / steps;
       _p.copy(t0).lerp(tip, k);
       const p = F.p, q = F.q;
+      if (s === 0 && scale0 !== 1) {
+        q.x = p.x - (p.x - q.x) * scale0;
+        q.y = p.y - (p.y - q.y) * scale0;
+        q.z = p.z - (p.z - q.z) * scale0;
+      }
       const vx = (p.x - q.x) / h, vy = (p.y - q.y) / h, vz = (p.z - q.z) / h;
       // (a little drag: the headwind leans it back only a touch)
       const ax = gx + 0.12 * (airX * 0.08 - vx);
       const ay = gy - 0.12 * vy;
       const az = gz + 0.12 * (airZ * 0.04 - vz);
-      const damp = 0.94;
       const nx = p.x + (p.x - q.x) * damp + ax * h * h;
       const ny = p.y + (p.y - q.y) * damp + ay * h * h;
       const nz = p.z + (p.z - q.z) * damp + az * h * h;
@@ -1377,13 +1394,27 @@ export class Fisher extends Player {
     const tail = clamp(this.tailS.step(0, 1.4, 0.36, dt), -0.6, 0.6);
     const lazy = 0.2 * Math.sin(T * 2.7) + 0.08 * Math.sin(T * 4.3 + 1);
     const lash = Math.sin(T * FIGHT.rate);
-    this.b.catchTail.rotation.set(tail + lazy + 0.6 * fe * lash, 0, 0);
-    this.wagOn(c, -0.35 * tail - 0.4 * lazy - 0.24 * fe * lash);
     this.finS.v += clamp(angV, -8, 8) * 0.2;
     const fin = clamp(this.finS.step(0, 1.9, 0.38, dt), -0.5, 0.5);
     const fan = 0.15 * Math.sin(T * 2.6) + 0.35 * fe * Math.sin(T * FIGHT.rate * 0.8);
-    this.b.catchFinL.rotation.set(0, -(fin + fan), 0);
-    this.b.catchFinR.rotation.set(0, fin + fan, 0);
+    let tailA = tail + lazy + 0.6 * fe * lash;
+    let wagA = -0.35 * tail - 0.4 * lazy - 0.24 * fe * lash;
+    let finA = fin + fan;
+    // just in off the reel: the last of its thrash on the way in (reelStep's,
+    // as it ends) fades into this over REEL_FADE, rather than stopping dead
+    // the frame it's back on its line - its body and fins jumped
+    if (this.reelFade > 0) {
+      this.reelFade = Math.max(0, this.reelFade - dt / REEL_FADE);
+      const k = this.reelFade * this.reelFade * (3 - 2 * this.reelFade);
+      const a = REEL_AMP;
+      tailA += (a * Math.sin(T * REEL_RATE) - tailA) * k;
+      wagA += (-0.45 * a * Math.sin(T * REEL_RATE - 1.2) - wagA) * k;
+      finA += (0.15 * Math.sin(T * 2.6) + 0.5 * a * Math.sin(T * REEL_RATE * 0.7 + 1) - finA) * k;
+    }
+    this.b.catchTail.rotation.set(tailA, 0, 0);
+    this.wagOn(c, wagA);
+    this.b.catchFinL.rotation.set(0, -finA, 0);
+    this.b.catchFinR.rotation.set(0, finA, 0);
     this.finsOn(c);
   }
 
@@ -1502,6 +1533,10 @@ export class Fisher extends Player {
       F.p.copy(H.rp);
       F.q.copy(H.rp).addScaledVector(H.rv.clampLength(0, 6), -this.fishH);
       F.tip.copy(H.tip);
+      // (it comes off the reel unturned about its line, and its thrash on
+      // the way in dies away into its swing - see catchStep)
+      this.twist.reset(0);
+      this.reelFade = 1;
     } else F.ready = false;
     this.prevAng = null;
     this.tailS.v += 4;
@@ -1681,7 +1716,7 @@ export class Fisher extends Player {
     _hq.setFromUnitVectors(DOWN, _db.copy(d).negate());
     _hq.multiply(_hq2.setFromAxisAngle(AY, 7 * (1 - e) * (1 - e) + 0.3 * Math.sin(H.t * 9) * (1 - u)));
     const o = _h1.copy(P).addScaledVector(d, Math.min(this.catchL, P.distanceTo(tip)));
-    this.placeCatch(o, _hq, true, 0.55 * (1 - u) + 0.1, 30);
+    this.placeCatch(o, _hq, true, 0.55 * (1 - u) + REEL_AMP, REEL_RATE);
   }
 
   // The fish's bone at o, turned q (simulation space), shown or not; its

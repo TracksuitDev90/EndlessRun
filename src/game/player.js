@@ -162,6 +162,11 @@ export function hermite(ts, vs, m0, m1, t) {
   return (2 * u3 - 3 * u2 + 1) * vs[i] + (u3 - 2 * u2 + u) * a + (-2 * u3 + 3 * u2) * vs[i + 1] + (u3 - u2) * b;
 }
 
+// Where an extended slide picks up (see startSlide): past every runner's way
+// down into their slide (all in by 0.18 of it), short of any way back up
+// (none before 0.58).
+const SLIDE_HOLD = 0.25;
+
 // where a flying runner's middle is (root space), to roll and somersault
 // about (see place)
 const SPIN_PIVOT = new THREE.Vector3(0, 0.68, -0.4);
@@ -396,6 +401,7 @@ export class Player {
     this.vy = 0;
     this.grounded = true;
     this.slideT = 0;
+    this.slideU0 = 0;
     this.jumpBuffer = 0;
     this.ledgeT = 0;
     this.slideQueued = false;
@@ -897,8 +903,27 @@ export class Player {
         this.pSlideFrom.set(this.pSlide);
         this.slideX = 0;
       }
+      this.slideU0 = 0;
+    } else {
+      // Slide pressed again while sliding: it runs on for a whole slide
+      // from now, but its shape never goes back to its start - a slide
+      // keyed on how far through it is would leap back up to its first
+      // frame (the elder stood bolt upright for a frame, 60 cm, and sank
+      // again). It carries on from where it is, or, already down (or on its
+      // way back up), from early in its low hold, its rise put off to the
+      // new end; and it eases there from the pose on screen.
+      this.slideU0 = Math.min(this.slideProgress(), SLIDE_HOLD);
+      this.pSlideFrom.set(this.pSlide);
+      this.slideX = 0;
     }
     this.slideT = CONFIG.slide.time;
+  }
+
+  // How far through the slide they are (0 at its start .. 1 at its end), as
+  // the slide poses are keyed (see startSlide).
+  slideProgress() {
+    const u0 = this.slideU0 || 0;
+    return u0 + (1 - u0) * (1 - clamp(this.slideT / CONFIG.slide.time, 0, 1));
   }
 
   // Ease a freshly started pose in from the one it interrupted, over ~0.16 s.
@@ -1788,7 +1813,10 @@ export class Player {
     this.air.set(-vel.x + this.breeze.x, -vel.y + this.breeze.y, -vel.z + this.breeze.z).applyQuaternion(this.invQ);
     this.accLocal.copy(this.frameAcc).applyQuaternion(this.invQ);
     const airSpeed = this.air.length();
-    const steps = Math.min(8, Math.max(1, Math.ceil(dt / (1 / 120))));
+    // (substeps of at most about 1/120 s - a tenth over is let through, so a
+    // step the pacer has nudged a hair past 1/60 doesn't flip between two
+    // substeps and three from frame to frame)
+    const steps = Math.min(8, Math.max(1, Math.ceil(dt * 120 - 0.1)));
 
     this.hairSim(dt, airSpeed);
     this.simulate(dt, steps, sp, airSpeed);

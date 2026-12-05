@@ -33,9 +33,10 @@ removing or renaming a module - run from the repository root:
     python3 tools/preload.py           # rewrite index.html (and the .gz copies)
     python3 tools/preload.py --check   # or just say whether it's all up to date
 
-A version left behind is harmless (the browser is just told to keep using a
-file that's changed, for up to ten minutes); a module missing from the
-lists still loads, a round trip later than it could.
+A version left behind is not harmless: a browser is told to keep using a
+file that's changed - for up to ten minutes, and on a device whose service
+worker has kept it (sw.js), until its version changes. A module missing from
+the lists still loads, a round trip later than it could.
 """
 
 import gzip
