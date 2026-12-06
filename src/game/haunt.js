@@ -7,13 +7,13 @@ import { makeSpecterSmokeMaterial, makeSpecterWispMaterial } from '../render/sha
 // only a share of it: they're his, and cling to him - so they stay with
 // him on screen, bending further back the faster he goes, sideways as he
 // slips across a lane, and both draw nothing while there's none in the air.
-//   - the smoke: a thin pearl-grey curl rising off the bowl, a little
+//   - the smoke: a thin curl, pale ghost-green, rising off the bowl, a little
 //     puff at a time, each growing as it rises and thinning away; and every
 //     few seconds a proper puff blown out of the side of his mouth - big
 //     soft clouds that swell and drift back over his shoulder toward you.
 //     One draw call (points).
-//   - the wisps: narrow aquamarine ribbons that peel off his heels and the
-//     hair at his nape now and then - a strand drawn out of him for a moment
+//   - the wisps: narrow aquamarine ribbons that peel off his coat's hem,
+//     the tip of his tail and the hair at his nape now and then - a strand drawn out of him for a moment
 //     as he moves, then let go to drift, curl and fade. One draw call (a
 //     strip of quads per wisp, turned to the camera by its shader).
 
@@ -121,7 +121,8 @@ export class Haunt {
     best.seed = Math.random() * 10;
   }
 
-  // dt; at: where each emitter is now (his space: the heels, the nape);
+  // dt; at: where each emitter is now (his space: the hem behind him, his
+  // nape, his tail's tip);
   // air: how the air moves past him there (his space, m/s: what the wisps
   // and the smoke are blown along with, before their own share of it);
   // rise: how much the smoke rises (less as he ducks).

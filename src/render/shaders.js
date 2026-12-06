@@ -3297,9 +3297,10 @@ varying vec3 vFx;
 varying vec3 vRest;
 varying vec4 vD;
 varying float vMat;
-#ifdef SKATER
-// the skater's tee (and her shorts' legs) rippling in the wind: x how far
-// (m), y the waves' clock, z how hard the wind is
+#if defined(SKATER) || defined(SPECTER)
+// the skater's tee (and her shorts' legs) rippling in the wind; Specter's
+// greatcoat and cape: x how far (m), y the waves' clock, z how hard the wind
+// is
 uniform vec4 uFlutter;
 #endif
 
@@ -3318,6 +3319,19 @@ void main() {
       float az = atan(position.x, position.z);
       float wv = sin(position.y * 48.0 + az * 3.0 - uFlutter.y) + 0.55 * sin(position.y * 29.0 - position.x * 37.0 - uFlutter.y * 1.37 + 1.7);
       lp += ln * (wv * uFlutter.x * loose);
+    }
+  #endif
+  #if defined(SPECTER) && !defined(CAPE)
+    // (waves running round and down his greatcoat's skirt, growing toward
+    // its hem, and round his cape's: both sides of the cloth moved together,
+    // out from the middle of him, so it never thins)
+    if (aMat > 4.5 && aMat < 6.5) {
+      bool skirt = aMat > 5.5;
+      float loose = skirt ? aD.y * aD.y : smoothstep(1.08, 0.9, position.y);
+      float az = atan(position.x, position.z);
+      float wv = sin(position.y * 31.0 + az * 3.0 - uFlutter.y) + 0.6 * sin(position.y * 19.0 - az * 5.0 - uFlutter.y * 1.37 + 1.7);
+      vec3 away = normalize(vec3(position.x, 0.0, position.z - (skirt ? 0.03 : 0.01)) + 1e-5);
+      lp += away * (wv * uFlutter.x * loose * (skirt ? 1.0 : 0.5));
     }
   #endif
   #ifdef CAPE
@@ -6114,9 +6128,9 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
 // (palette: see COL in game/specter.js; r is the rest position - he is
 // sculpted where he stands, see tools/runner/specter.py. uRig[0]: x, y the
 // middle of his eyes, z how far forward his face is there, w his mouth's
-// height; uRig[1]: x where his sleeves are rolled (m down the arm), y, z
-// the knee bands' bottom and top, w his feet's x; uRig[2]: xyz the middle
-// of his hat's crown (in its own frame), w the radius of his glass's lens.)
+// height; uRig[1]: x where his sleeves are rolled (m down the arm), y his
+// greatcoat's waist, z the top of its vent; uRig[2]: xyz the middle of his
+// hat's crown (in its own frame), w the radius of his glass's lens.)
 // His flesh is drawn by a pass of its own, translucent (FS_SPECTER_GHOST);
 // here, everything he wears and carries.
 #define S_LINE 13
@@ -6134,7 +6148,7 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
 #define S_MOUTH 25
 #define S_BROW 26
 #define S_WOOD_LIGHT 27
-#define S_BREECH_DEEP 28
+#define S_FLAME 28
 #define S_GHOST_INK 29
 #define S_HAIR_LIGHT 30
 #define S_EMBER 31
@@ -6142,8 +6156,10 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
 // fades have wandered, w how bright the pipe's ember is
 uniform vec4 uGhost;
 // how much of a fragment of him is a feature that stays solid (his eyes,
-// brows, smile: see spFace and FS_SPECTER_GHOST)
+// brows, smile: see spFace and FS_SPECTER_GHOST), and how much lights
+// itself (his eyes)
 float gSolid = 0.0;
+float gGlow = 0.0;
 float spHash(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
@@ -6156,6 +6172,35 @@ float spNoise(vec3 p) {
   float a = mix(mix(spHash(i), spHash(i + vec3(1, 0, 0)), f.x), mix(spHash(i + vec3(0, 1, 0)), spHash(i + vec3(1, 1, 0)), f.x), f.y);
   float b = mix(mix(spHash(i + vec3(0, 0, 1)), spHash(i + vec3(1, 0, 1)), f.x), mix(spHash(i + vec3(0, 1, 1)), spHash(i + vec3(1, 1, 1)), f.x), f.y);
   return mix(a, b, f.z);
+}
+// Where his clothes burn away into ghost-flame: the greatcoat's hem (d.y:
+// how far down the skirt, d.z round it) in tongues licking up and flickering,
+// and a little of the cape's. Below zero: burnt away (both the body and its
+// ink drop it); just above zero: the burning edge (see spBurnGlow).
+float spBurn(int m, vec3 r, vec4 d) {
+  if (m != 5 && m != 6) return 1.0;
+  float t = uGhost.y;
+  if (m == 6) {
+    if (d.y < 0.72) return 1.0;
+    float az = d.z;
+    vec2 ring = vec2(cos(az), sin(az));
+    float n = spNoise(vec3(ring * 2.6, r.y * 16.0 - t * 2.2)) * 0.62 + spNoise(vec3(ring * 7.0 + 5.0, r.y * 38.0 - t * 4.3)) * 0.38;
+    return n - smoothstep(0.76, 1.0, d.y) * 0.98 + 0.06;
+  }
+  if (d.y < 0.9) return 1.0;
+  float az = atan(r.x, r.z);
+  float n = spNoise(vec3(cos(az) * 4.0, sin(az) * 4.0, r.y * 40.0 - t * 3.0));
+  return n - smoothstep(0.93, 1.02, d.y) * 0.75 + 0.1;
+}
+// How far his greatcoat has given way to him (0 cloth .. 1 ghost-flame):
+// toward its hem the tweed thins into the stuff of him, in tongues licking up
+// it and flickering. (Over and above what burns away outright: spBurn.)
+float spHaunt(int m, vec3 r, vec4 d) {
+  if (m != 6 || d.y < 0.3) return 0.0;
+  float t = uGhost.y;
+  vec2 ring = vec2(cos(d.z), sin(d.z));
+  float n = spNoise(vec3(ring * 3.4 + 11.0, r.y * 8.0 - t * 1.7)) * 0.7 + spNoise(vec3(ring * 9.0 - 3.0, r.y * 20.0 - t * 3.1)) * 0.3;
+  return smoothstep(0.5, 0.78, d.y + (n - 0.5) * 0.6);
 }
 // Tweed (q: metres across and down the cloth): a brown check - blocks a
 // shade darker where the bands of the ground check cross, dark lines of a
@@ -6211,13 +6256,16 @@ vec3 spFace(vec3 c, vec3 r, inout float unlit) {
   // the iris (dark, warm at its rim), the pupil, a catch-light; looking
   // just ahead and down a touch
   vec2 ic = q - vec2(-0.0012 * sx + 0.0006, -0.0011);
-  float iris = fill(length(ic) - 0.0056) * eye;
-  c = mix(c, uPal[S_IRIS], iris);
-  c = mix(c, uPal[S_INK], fill(length(ic) - 0.0027) * eye);
-  c = mix(c, uPal[S_INK] * 0.8, band(length(ic) - 0.0054, 0.0007) * eye);
-  float glint = fill(length(ic - vec2(0.0018, 0.0018)) - 0.0013) * eye;
+  // (a ghost's eyes: the irises glow, paler toward the pupil, which is a
+  // pinpoint)
+  float iris = fill(length(ic) - 0.0058) * eye;
+  c = mix(c, mix(uPal[S_IRIS], uPal[S_FLAME], 1.0 - smoothstep(0.0015, 0.0055, length(ic))), iris);
+  c = mix(c, uPal[S_INK], fill(length(ic) - 0.0014) * eye);
+  c = mix(c, uPal[S_GHOST_INK], band(length(ic) - 0.0056, 0.0007) * eye);
+  float glint = fill(length(ic - vec2(0.0018, 0.0018)) - 0.0012) * eye;
   c = mix(c, vec3(1.0), glint);
-  unlit = max(unlit, eye * 0.4 + glint);
+  unlit = max(unlit, eye * 0.6 + glint);
+  gGlow = max(gGlow, iris);
   // the upper lid: a heavy line along the top, thickest out at the corner,
   // flicking out past it; the lower lid only a touch
   float upper = band(er - 1.0, 0.14 + 0.13 * smoothstep(-0.004, 0.012, q.x)) * step(0.0, q.y + 0.001);
@@ -6264,16 +6312,11 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
       float ear = d.x * (1.0 - smoothstep(0.0, 1.0, length(vec2(abs(r.x) - 0.088, r.y - 1.374) / vec2(0.006, 0.014))));
       c = mix(c, uPal[S_GHOST_DEEP], 0.5 * ear);
     }
-    if (d.y > 3.5) {
-      // the toes: a line between each
-      float tl = lines((r.x - uRig[1].w * sign(r.x)) / 0.0128 + 0.5, 0.06) * smoothstep(-0.12, -0.135, r.z);
-      c = mix(c, uPal[S_GHOST_DEEP], tl * 0.5);
-    }
   } else if (m == 5 || m == 6) {
     // the capelet and the coat under it: the check, laid round him (the
     // seam hides in the open front); the coat's half-belt a band of it on
     // the cross
-    float R = m == 5 ? 0.24 : 0.16;
+    float R = m == 5 ? 0.24 : mix(0.16, 0.24, smoothstep(0.88, 0.35, r.y));
     vec2 q = vec2(atan(r.x, r.z) * R, r.y);
     if (m == 6 && d.x > 0.5) q = vec2(r.y * 1.3, r.x);
     c = spTweed(c, q, 0.032);
@@ -6328,17 +6371,6 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[S_SHIRT_DEEP], fold * 0.45);
     if (sleeve) c = mix(c, uPal[S_SHIRT_DEEP], lines(r.y / 0.009, 0.08) * d.x * 0.6);
     else c = mix(c, uPal[S_SHIRT_DEEP], band(r.y - 1.222 - 0.02 * (r.z + 0.02), 0.0011) * d.x * 0.7);
-  } else if (m == 7) {
-    // the breeches: brown wool, flecked; a seam down the outside of each
-    // leg, the bands below the knees stitched along their edges
-    float fl = spNoise(r * 420.0);
-    c = mix(c, uPal[S_BREECH_DEEP], smoothstep(0.55, 0.9, fl) * 0.35 * (1.0 - smoothstep(0.2, 0.6, fwidth(r.x * 420.0))));
-    float side = abs(abs(r.x) - uRig[1].w);
-    float seam = band(r.z - 0.004, 0.0011) * step(0.05, side) * step(r.y, 0.86);
-    c = mix(c, uPal[S_BREECH_DEEP], seam * 0.7);
-    float bnd = d.x * (band(r.y - uRig[1].y - 0.003, 0.0009) + band(r.y - uRig[1].z + 0.003, 0.0009));
-    c = mix(c, uPal[S_BREECH_DEEP] * 0.8, bnd * 0.8 + d.x * 0.15);
-    c = mix(c, uPal[S_BREECH_DEEP], band(r.x, 0.0012) * step(r.z, -0.05) * step(0.75, r.y) * 0.6);
   } else if (m == 2) {
     // his hair: dark brown, in waves (the mustache along its own way)
     vec2 hf = d.z > 0.5 ? hairFibre(r.y * 300.0, abs(r.x) * 90.0, 0.2) : hairFibre(atan(r.x, r.z) * 9.0, r.y * 55.0, 0.5);
@@ -6935,9 +6967,12 @@ void main() {
   #elif defined(SPECTER)
     // (his flesh and the glass's lens are drawn by a pass of their own,
     // translucent: FS_SPECTER_GHOST; his ochre waistcoat and his brass keep
-    // their colour through a drain)
+    // their colour through a drain; his hems burn away)
     if (m == 1 || m == 10) discard;
-    gKeep = (m == 4 || m == 9) ? 1.0 : 0.0;
+    float burn = spBurn(m, vRest, vD);
+    if (burn < 0.0) discard;
+    float haunt = spHaunt(m, vRest, vD);
+    gKeep = (m == 4 || m == 9 || burn < 0.2 || haunt > 0.4) ? 1.0 : 0.0;
   #else
     gKeep = (m == 9 || m == 10) ? 1.0 : 0.0;
   #endif
@@ -7088,6 +7123,21 @@ void main() {
   float rim = smoothstep(1.0 - uRim.w, 1.0 - uRim.w * 0.55, fres) * back * (1.0 - smoothstep(0.5, 0.9, n.y));
   col += uRim.rgb * base * rim * 0.45 * (1.0 - unlit);
   #if defined(SPECTER)
+  {
+    // his own light on his clothes: a cool glow on whatever faces down
+    // toward his tail and on their very edges, as if lit from inside him
+    float under = smoothstep(0.1, -0.75, n.y) * (1.0 - smoothstep(1.2, 1.32, vRest.y));
+    float edgeL = smoothstep(0.55, 0.95, fres);
+    col = mix(col, col * 0.7 + uPal[S_GLOW] * 0.42, under * 0.55 + edgeL * 0.3);
+    // the coat toward its hem giving way to him: the check fading through
+    // into his own light, glowing of itself
+    col = mix(col, col * 0.25 + mix(uPal[7], uPal[S_GLOW], 0.5 + 0.5 * haunt) * 0.85, haunt * 0.9);
+    // the burning hem: a band of ghost-flame along the edge of what's left
+    if (burn < 0.26) {
+      float e = 1.0 - smoothstep(0.0, 0.26, burn);
+      col = mix(col, mix(uPal[7], uPal[S_FLAME], smoothstep(0.45, 1.0, e)), e);
+    }
+  }
   if (m == 9 || m == 11 || m == 12) {
     // polished brass, waxed briar, glossy vulcanite: a crisp highlight
     vec3 hv = normalize(uLightDir - V);
@@ -7145,8 +7195,11 @@ void main() {
     gKeep = (m == 5 || m == 7 || m == 9) ? 1.0 : 0.0;
   #elif defined(SPECTER)
     // (no hull round his flesh: seen through, it would show as a dark
-    // lining inside him - his own edge is drawn in FS_SPECTER_GHOST)
+    // lining inside him - his own edge is drawn in FS_SPECTER_GHOST; none
+    // round what's burnt away of his hems, and the burning edge glows)
     if (m == 1 || m == 10) discard;
+    float burn = spBurn(m, vRest, vD);
+    if (burn < 0.06) discard;
     gKeep = (m == 4 || m == 9) ? 1.0 : 0.0;
   #else
     gKeep = (m == 9 || m == 10) ? 1.0 : 0.0;
@@ -7231,8 +7284,8 @@ const FS_SPECTER_GHOST = FS_HEAD + CHAR_DETAIL + /* glsl */ `
 uniform vec3 uLightDir;
 uniform vec3 uShadowTint;
 // how much of him thins away here (0 none .. 1 all of him): d.y says what
-// it is (0 the head, 1 a forearm, 2 a hand, 3 a shin, 4 a foot), d.z how
-// far down the arm (m) or how high up the leg, d.w which side
+// it is (0 the head, 1 a forearm, 2 a hand), d.z how far down the arm (m),
+// d.w which side
 float spFade(vec3 r, vec4 d, float t, float wan) {
   float rag = spNoise(r * 70.0 + vec3(0.0, t * 0.7, 0.0)) - 0.5;
   float f = 0.0;
@@ -7246,13 +7299,6 @@ float spFade(vec3 r, vec4 d, float t, float wan) {
     // his right wrist, between the cuff and the glass
     float u = d.z - (0.462 + 0.01 * wan);
     f = max(f, (1.0 - smoothstep(0.008, 0.03, abs(u + 0.012 * rag))) * 0.93);
-  }
-  if (region > 2.5 && region < 3.5) {
-    // a stretch of shin: the left most of the way, the right a little
-    float y0 = d.w < 0.0 ? 0.235 + 0.02 * wan : 0.15 - 0.015 * wan;
-    float hw = d.w < 0.0 ? 0.06 : 0.03;
-    float k = d.w < 0.0 ? 0.96 : 0.6;
-    f = max(f, (1.0 - smoothstep(hw * 0.45, hw, abs(d.z - y0 + 0.02 * rag))) * k);
   }
   return f;
 }
@@ -7302,19 +7348,20 @@ void main() {
   // thinnest of all (the cloth behind them shows through)
   float region = vD.y;
   float face = r.y > 1.25 ? smoothstep(-0.02, -0.07, r.z) * (1.0 - smoothstep(0.04, 0.068, abs(r.x))) : 0.0;
-  a = mix(a, 0.9, face * 0.85);
-  if (region > 0.5 && region < 1.5) a *= 0.62;
-  if ((region > 1.5 && region < 2.5) || region > 3.5) a = mix(a, 0.72, 0.4);
-  // his edge: lighter and more solid where you look through more of him,
-  // and a fine teal line on the very silhouette
-  float rim = smoothstep(0.42, 0.95, f0);
-  col = mix(col, uPal[S_GHOST_LIGHT], rim * 0.5);
-  a = max(a, rim * 0.82);
-  float line = smoothstep(0.84, 0.96, f0);
-  col = mix(col, uPal[S_GHOST_INK], line * 0.75);
+  a = mix(a, 0.88, face * 0.85);
+  if (region > 0.5 && region < 1.5) a *= 0.66;
+  if (region > 1.5 && region < 2.5) a = mix(a, 0.74, 0.4);
+  // his edge: a bright glowing rim where you look through the most of him,
+  // and a fine deep line on the very silhouette (so he reads against the
+  // brightest sky)
+  float rim = smoothstep(0.38, 0.9, f0);
+  col = mix(col, uPal[S_GHOST_LIGHT], rim * 0.8);
+  a = max(a, rim * 0.88);
+  float line = smoothstep(0.86, 0.97, f0);
+  col = mix(col, uPal[S_GHOST_INK], line * 0.6);
   a = max(a, line * 0.92);
-  // a breath of glow
-  col += uPal[S_GLOW] * 0.1 * (0.5 + n1);
+  // a breath of glow, and his eyes lit
+  col += uPal[S_GLOW] * (0.14 * (0.5 + n1) + 0.5 * gGlow);
   // the features stay; where he thins away, the world shows through - his
   // edge and all
   float fade = spFade(r, vD, t, uGhost.z);
@@ -7326,8 +7373,32 @@ void main() {
 }
 `;
 
-// The smoke off his pipe (game/haunt.js): soft, lumpy puffs in pearl grey,
-// lit from above with a cool shade beneath and a faint pearly sheen, a
+// An echo of him (game/specter.js): the whole of him as he was a moment
+// ago, left behind by a dash - one pale, flat aquamarine, brightest and most
+// solid round its edge, thinning away inside in drifting streaks, and
+// fading out (uEcho.x: how much of it is left; y his clock).
+const FS_SPECTER_ECHO = FS_HEAD + CHAR_DETAIL + /* glsl */ `
+uniform vec4 uEcho;
+void main() {
+  int m = int(vMat + 0.5);
+  if (spBurn(m, vRest, vD) < 0.0) discard;
+  gKeep = 1.0;
+  vec3 n = normalize(vNormal);
+  n = gl_FrontFacing ? n : -n;
+  vec3 v = vWorld - uCamPos;
+  float dist = length(v);
+  float f0 = 1.0 - abs(dot(n, v / dist));
+  float st = spNoise(vRest * vec3(30.0, 9.0, 30.0) + vec3(0.0, -uEcho.y * 2.0, 0.0));
+  float a = (0.22 + 0.5 * smoothstep(0.3, 0.9, f0)) * (0.6 + 0.6 * st) * uEcho.x;
+  if (a < 0.01) discard;
+  vec3 col = mix(uPal[S_GLOW], uPal[S_GHOST_LIGHT], smoothstep(0.4, 0.9, f0));
+  col = atmos(col, v, dist, 1.0);
+  gl_FragColor = vec4(grade(col, uTrip), clamp(a, 0.0, 1.0));
+}
+`;
+
+// The smoke off his pipe (game/haunt.js): soft, lumpy puffs of him, a pale
+// ghost-green lit from above with a cool teal beneath and a faint sheen, a
 // darker edge so they read against a bright sky; in the runner's own space.
 const VS_SPECTER_SMOKE = COMMON + /* glsl */ `
 uniform vec2 uResolution;
@@ -7359,11 +7430,11 @@ void main() {
   float alpha = body * vSmoke.y;
   if (alpha < 0.01) discard;
   float lit = smoothstep(0.25, -0.3, c.y + 0.05 * sin(an * 3.0 + vSmoke.w * 5.0));
-  vec3 col = mix(vec3(0.6, 0.62, 0.67), vec3(0.96, 0.95, 0.93), 0.3 + 0.7 * lit);
-  col += 0.035 * cos(6.2832 * (vSmoke.w + uTime * 0.05 + vec3(0.0, 0.33, 0.67)));
-  // (a soft darker edge)
+  // (his smoke is him too: a pale ghost-green, a cooler teal at its edge)
+  vec3 col = mix(vec3(0.5, 0.78, 0.76), vec3(0.88, 1.0, 0.97), 0.3 + 0.7 * lit);
+  col += 0.03 * cos(6.2832 * (vSmoke.w + uTime * 0.05 + vec3(0.0, 0.33, 0.67)));
   float ring = smoothstep(0.24 + lump, 0.42 + lump, r) * body;
-  col = mix(col, vec3(0.46, 0.48, 0.54), ring * 0.45);
+  col = mix(col, vec3(0.24, 0.6, 0.58), ring * 0.45);
   vec3 v = vWorld - uCamPos;
   float dist = length(v);
   col = atmos(col, v, dist, 0.0);
@@ -7372,7 +7443,7 @@ void main() {
 `;
 
 // His wisps (game/haunt.js): narrow ribbons of him peeling away from his
-// heels and the hair at his nape, turned to face the camera along their
+// coat's hem, his tail's tip and the hair at his nape, turned to face the camera along their
 // way; aquamarine, lighter down the middle, soft at the sides, thinning
 // toward both ends. In the runner's own space.
 const VS_SPECTER_WISP = COMMON + /* glsl */ `
@@ -7412,6 +7483,115 @@ void main() {
   float dist = length(v);
   col = atmos(col, v, dist, 0.0);
   gl_FragColor = vec4(grade(col, uTrip), a);
+}
+`;
+
+// His ghost's tail (game/ecto.js): a tube rebuilt round its simulated spine
+// every frame, in the runner's own space. aSide: which way out of the spine
+// this vertex is; aTail: x how far down the tail (0 his hips .. 1 its tip),
+// y round it. uTail: x his clock, y how much brighter he burns just now
+// (a dash), z how hard lumps of him flow down it, w how solid he is. (GLOW:
+// the soft glow standing off it, a few centimetres out.)
+const VS_SPECTER_TAIL = COMMON + /* glsl */ `
+attribute vec3 aSide;
+attribute vec3 aAxis;
+attribute vec2 aTail;
+uniform vec4 uTail;
+varying vec2 vTail;
+varying vec3 vAxis;
+varying vec3 vWorld;
+varying vec3 vPos;
+varying vec3 vNormal;
+void main() {
+  float s = aTail.x, a = aTail.y, t = uTail.x;
+  // lumps of him flowing down it toward its tip, swelling and thinning
+  float lump = 0.6 * sin(a * 3.0 + s * 13.0 - t * 5.5) + 0.4 * sin(a * 2.0 - s * 7.0 - t * 3.1 + 1.7);
+  #ifdef GLOW
+    float off = 0.05 * (1.0 - 0.6 * s);
+  #else
+    float off = 0.0;
+  #endif
+  vec3 p = position + aSide * (lump * 0.011 * (0.35 + s) * uTail.z + off);
+  vec3 wp = (modelMatrix * vec4(p, 1.0)).xyz;
+  vNormal = normalize(mat3(modelMatrix) * aSide);
+  vAxis = mat3(modelMatrix) * aAxis;
+  wp = bendPos(wp);
+  vPos = wp;
+  vWorld = wp;
+  vTail = aTail;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}
+`;
+const FS_SPECTER_TAIL = FS_HEAD + /* glsl */ `
+uniform vec4 uTail;
+uniform vec3 uTailA; // deep teal: its very edge
+uniform vec3 uTailB; // aquamarine: him
+uniform vec3 uTailC; // pale: its bright rim, the light in it
+varying vec2 vTail;
+varying vec3 vAxis;
+float tlHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float tlNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tlHash(i), tlHash(i + vec2(1.0, 0.0)), f.x), mix(tlHash(i + vec2(0.0, 1.0)), tlHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  // (he keeps his colour through a drain)
+  gKeep = 1.0;
+  vec3 n = normalize(vNormal);
+  vec3 v = vWorld - uCamPos;
+  float dist = length(v);
+  vec3 V = v / dist;
+  float facing = abs(dot(n, V));
+  float f0 = 1.0 - facing;
+  // (seen down its length every ring of it is all edge: there the rim and
+  // the glow give way, or it would stack up white)
+  float endOn = smoothstep(0.45, 0.9, abs(dot(normalize(vAxis), V)));
+  float s = vTail.x, a = vTail.y, t = uTail.x;
+  // (round the tube, seamless: the angle as a point on a circle)
+  vec2 ring = vec2(cos(a), sin(a));
+  // its tip breaks up into tongues of flame, licking back
+  float tongue = tlNoise(vec2(ring.x * 2.2 + ring.y * 1.3 + 4.0, s * 9.0 - t * 3.2)) * 0.65 + tlNoise(vec2(ring.y * 4.0 - ring.x, s * 22.0 - t * 6.0)) * 0.35;
+  float burn = smoothstep(0.62, 1.0, s);
+  float cut = tongue - burn * 0.95 - (1.0 - burn) * 0.0;
+  #ifdef GLOW
+    // the glow standing off him: brightest where you look through most of
+    // it, soft to nothing at its edge; fading out down the tail
+    float al = pow(facing, 1.5) * (0.3 + 0.2 * uTail.y) * (1.0 - smoothstep(0.55, 1.0, s)) * (1.0 - 0.85 * endOn) * uTail.w;
+    vec3 col = mix(uTailB, uTailC, 0.45);
+    col = atmos(col, v, dist, 1.0);
+    gl_FragColor = vec4(grade(col, uTrip), al);
+    return;
+  #else
+    if (cut < 0.02 && burn > 0.0) discard;
+    // light running down him in slow streaks
+    float st = tlNoise(vec2(ring.x * 1.6 + ring.y * 2.3, s * 7.0 - t * 2.4));
+    float streak = smoothstep(0.55, 0.85, tlNoise(vec2(ring.x * 3.0 - ring.y * 2.0 + 7.0, s * 3.0 - t * 1.6)));
+    vec3 col = mix(uTailA, uTailB, 0.55 + 0.45 * st);
+    col = mix(col, uTailC, streak * 0.55);
+    float al = 0.5 + 0.2 * st + 0.25 * streak;
+    // thinning toward the tip
+    al *= 1.0 - 0.4 * smoothstep(0.4, 1.0, s);
+    col += uTailC * 0.25 * uTail.y;
+    // his edge: bright where you look through the most of him, a fine deep
+    // line at the very silhouette
+    float rim = smoothstep(0.35, 0.82, f0) * (1.0 - 0.8 * endOn);
+    col = mix(col, uTailC, rim * 0.75);
+    al = max(al, rim * 0.85);
+    al *= 1.0 - 0.5 * endOn;
+    float line = smoothstep(0.86, 0.97, f0) * (1.0 - endOn);
+    col = mix(col, uTailA, line * 0.6);
+    al = max(al, line * 0.9);
+    // the burning edge of a tongue glows
+    float edge = (1.0 - smoothstep(0.02, 0.16, cut)) * burn;
+    col = mix(col, uTailC, edge);
+    al = max(al, edge * 0.9);
+    al *= uTail.w;
+    col = atmos(col, v, dist, 1.0);
+    gl_FragColor = vec4(grade(col, uTrip), clamp(al, 0.0, 1.0));
+  #endif
 }
 `;
 
@@ -10216,6 +10396,20 @@ export function makeSpecterGhostMaterial(u) {
   });
 }
 
+// An echo of Specter left behind by a dash (game/specter.js): his whole
+// body again on a skeleton of its own (FS_SPECTER_ECHO). u: his body
+// material's uniforms; echo: its uEcho.
+export function makeSpecterEchoMaterial(u, echo) {
+  return new THREE.ShaderMaterial({
+    uniforms: Object.assign({}, u, { uEcho: { value: echo } }),
+    defines: { SPECTER: '' },
+    vertexShader: VS_CHAR,
+    fragmentShader: FS_SPECTER_ECHO,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
 // The smoke off Specter's pipe and the wisps peeling off him (game/haunt.js).
 export function makeSpecterSmokeMaterial(env) {
   return new THREE.ShaderMaterial({
@@ -10235,6 +10429,25 @@ export function makeSpecterWispMaterial(env, a, b) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+  });
+}
+
+// Specter's ghost's tail (game/ecto.js): the tail itself, or (glow) the soft
+// glow standing off it. colors: [deep, body, light]; u: uTail (shared by both).
+export function makeSpecterTailMaterial(env, colors, u, glow) {
+  return new THREE.ShaderMaterial({
+    uniforms: withShared(env, {
+      uTail: { value: u },
+      uTailA: { value: new THREE.Color(colors[0]) },
+      uTailB: { value: new THREE.Color(colors[1]) },
+      uTailC: { value: new THREE.Color(colors[2]) },
+    }),
+    defines: glow ? { GLOW: '' } : {},
+    vertexShader: VS_SPECTER_TAIL,
+    fragmentShader: FS_SPECTER_TAIL,
+    transparent: true,
+    depthWrite: false,
+    side: glow ? THREE.FrontSide : THREE.DoubleSide,
   });
 }
 

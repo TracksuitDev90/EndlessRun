@@ -12,19 +12,24 @@ and long in the limb. A handsome, angular face: high cheekbones, a long
 straight nose, a firm jaw and a square chin; a small curled mustache (the
 shader draws his eyes, brows and lopsided smile). Dark hair falling out from
 under a crooked tweed deerstalker - a forelock over his brow, curls over his
-ears, longer waves at the nape. A checked brown capelet over his shoulders;
-under it a sleeveless checked coat open down the front, a half-belt and a
-brass buckle across the back; an ochre waistcoat, brass buttons and a brass
-watch chain; a cream shirt, its sleeves rolled to the elbow and its tail
-hanging out under the waistcoat; brown knee breeches buttoned below the knee.
-His forearms, hands, neck, head and shins are a ghost's: the game draws
-them translucent (src/game/specter.js, FS_SPECTER_GHOST in shaders.js);
-everything he wears and carries is solid.
+ears, longer waves at the nape. A checked brown capelet over his shoulders; under it an Inverness
+greatcoat, sleeveless, open down the front and long in the skirt - cut
+generous and light, flaring from a half-belt (a brass buckle across the back)
+to a hem swept up at the front, a vent up the back; the skirt rigged as four
+panels on bones of their own (each bending at the waist and again lower down)
+that the game swings on springs. Under it an ochre waistcoat, brass buttons
+and a brass watch chain; a cream shirt, its sleeves rolled to the elbow and
+its tail hanging out under the waistcoat. No breeches and no legs: below his
+coat he's nothing but a ghost's tail, which the game draws itself
+(src/game/ecto.js). His forearms, hands, neck and head are a ghost's too: the
+game draws them translucent (src/game/specter.js, FS_SPECTER_GHOST in
+shaders.js), and toward its hem his coat gives way to the stuff of him and
+burns away into ghost-flame; everything else he wears and carries is solid.
 
 In his right fist, a brass magnifying glass on a turned wooden handle; at
 the left corner of his mouth, a bent wooden pipe (its bowl is where the
-game's smoke rises from). Bare feet, toes and all: he floats a few inches
-over the road and never needs shoes.
+game's smoke rises from). The hat rides on a bone of its own, so it can lift
+off his head and settle back.
 
 Run from the repository root:
 
@@ -56,8 +61,9 @@ FW = V(0, 0, -1)
 # --------------------------------------------------------------------------------
 # rig: the game's skeleton, proportioned to his sheet - a short, lean man,
 # about seven heads to the top of his head (1.48 m), long in the shin, the
-# knee at 0.44 m, the ankle low over a bare foot. The arms are bound a
-# little out so his sleeves are modelled clear of his sides.
+# knee at 0.44 m, the ankle low (the legs are only bones now: nothing hangs
+# off them). The arms are bound a little out so his sleeves are modelled clear
+# of his sides.
 # --------------------------------------------------------------------------------
 
 HIP_Y = 0.8
@@ -141,6 +147,20 @@ GLASS = glass_frame()
 CAPE_PIV = {'capeL': V(-0.07, 1.205, 0.0), 'capeR': V(0.07, 1.205, 0.0), 'capeB': V(0.0, 1.21, 0.05)}
 TAIL_PIV = {'tailF': V(0.0, 0.86, -0.08), 'tailB': V(0.0, 0.88, 0.085)}
 
+# The greatcoat's skirt hangs from his waist in four panels - his left and
+# right sides, and the back in two halves either side of its vent - each on
+# two springs, one at the waist and one part way down, so it bends as it
+# streams and ripples (the game swings them: game/specter.js).
+SKIRT_PIV = {
+    'skL': V(-0.15, 0.87, 0.02), 'skL2': V(-0.19, 0.6, 0.05),
+    'skR': V(0.15, 0.87, 0.02), 'skR2': V(0.19, 0.6, 0.05),
+    'skBL': V(-0.07, 0.87, 0.11), 'skBL2': V(-0.09, 0.6, 0.17),
+    'skBR': V(0.07, 0.87, 0.11), 'skBR2': V(0.09, 0.6, 0.17),
+}
+# where his ghost's tail leaves him (hips space at bind: the middle of his
+# hips, inside his clothes) - the game draws it from there (game/ecto.js)
+TAIL_ROOT = V(0.0, 0.8, 0.012)
+
 # springy hair: [bone, pivot (body space), how they swing]
 HAIR_BONES = [
     ('tuftF', (0.022, 1.425, -0.07), dict(f=3.0, z=0.18, k=0.8, lim=0.3)),
@@ -173,6 +193,13 @@ def build_rig():
         bone(n, 'chest', p - V(0, CHEST_Y, 0))
     for n, p in TAIL_PIV.items():
         bone(n, 'hips', p - V(0, HIP_Y, 0))
+    # the skirt's: the waist's from the hips, the lower from the waist's
+    for n in ('skL', 'skR', 'skBL', 'skBR'):
+        bone(n, 'hips', SKIRT_PIV[n] - V(0, HIP_Y, 0))
+        bone(n + '2', n, SKIRT_PIV[n + '2'] - SKIRT_PIV[n])
+    # the deerstalker sits on a bone of its own (he tips it; it lifts off
+    # his head a moment after he leaps)
+    bone('hat', 'head', HAT_PIV - V(0, HEAD_Y, 0))
     # the glass, in his right fist (the game bobs it there)
     W = B.BONES[IDX['handR']]['world'][:3, 3]
     bone('glass', 'handR', (GLASS['A'] - W) @ _arm_rot(1))
@@ -580,7 +607,7 @@ def g_hat():
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
     w = from_hat(corners)
     whole = Prim(field, w.min(0), w.max(0))
-    owners = [(whole, rigid('head'))]
+    owners = [(whole, rigid('hat'))]
 
     def details(p, n, own):
         # xyz: the hat's own frame (its check is drawn there), w: 0 the crown,
@@ -773,59 +800,121 @@ def g_waistcoat():
 
 
 # --------------------------------------------------------------------------------
-# the checked coat under the capelet: sleeveless, open wide down the front,
-# to his hips; a half-belt across the back with a brass buckle
+# the greatcoat under the capelet: sleeveless (an Inverness - the cape is its
+# sleeves), fitted to the waist, a half-belt and a brass buckle across the
+# back; and below the waist a long, full skirt that flares as it falls - cut
+# away from the front so his ghost's tail shows between its fronts, longest
+# behind, split up the back in a vent. It hangs in four panels on springs
+# (see SKIRT_PIV), and its hem burns away into ghost-flame (the shader)
 # --------------------------------------------------------------------------------
 
-COAT = dict(hem=0.79, top=1.19, belt=0.865)
+COAT = dict(top=1.19, belt=0.865, waist=0.87, vent=0.62)
+# the skirt, lofted up from below its hem to the waist (y ascending)
+SKIRT = dict(y=[0.3, 0.42, 0.54, 0.66, 0.76, 0.84, 0.9],
+             rx=[0.244, 0.226, 0.206, 0.186, 0.17, 0.158, 0.15],
+             rz=[0.196, 0.178, 0.16, 0.142, 0.127, 0.116, 0.11],
+             cz=[0.074, 0.06, 0.046, 0.033, 0.022, 0.014, 0.009])
 
 
-def coat_open(p):
-    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-    w = np.interp(y, [0.78, 0.88, 0.98, 1.08, 1.2], [0.145, 0.134, 0.118, 0.095, 0.07])
-    return smax(x - w, z + 0.03, 0.008)
+def skirt_az(p):
+    """Round the skirt (0 straight behind him, -pi/2 his left, +pi/2 his
+    right, +-pi in front)."""
+    return np.arctan2(p[:, 0], p[:, 2] - 0.02)
 
 
 def coat_hem(p):
-    az = np.arctan2(p[:, 0], -p[:, 2])
-    return COAT['hem'] + 0.006 * np.sin(az * 4 + 0.4) + 0.012 * smooth(0.6, 1.0, np.cos(az))
+    # longest behind, a touch shorter at his sides, sweeping up toward the
+    # fronts (cut away); a little uneven
+    az = skirt_az(p)
+    a = np.abs(az)
+    return 0.33 + 0.035 * smooth(0.3, 1.6, a) + 0.2 * smooth(1.9, 2.75, a) + 0.007 * np.sin(az * 7 + 0.6) + 0.004 * np.sin(az * 13 - 1.0)
+
+
+def coat_open(p):
+    # open down the front: a deep V to the waist, then cut away wide
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    w = np.interp(y, [0.4, 0.55, 0.7, 0.8, 0.88, 0.98, 1.08, 1.2], [0.3, 0.24, 0.17, 0.148, 0.134, 0.118, 0.095, 0.07])
+    return smax(x - w, z + 0.03, 0.008)
+
+
+def coat_volume():
+    body = body_torso(0.021)
+    flare = lambda p: 0.008 * smooth(0.95, 0.85, p[:, 1])
+    skirt = yloft(SKIRT['y'], SKIRT['rx'], SKIRT['rz'], cz=SKIRT['cz'], bottom=None, top=0.03)
+    return Prim(lambda p: smin(body(p) - flare(p), skirt(p), 0.035), (-0.3, 0.26, -0.2), (0.3, 1.24, 0.32))
+
+
+def skirt_weights(p):
+    """The coat's skin: above the waist the torso's; below it, a vertex goes
+    with the panel it's on (blended across from one to the next, the back's
+    two halves split below the top of the vent) - on the waist's spring
+    down to about the knee, the lower's below it."""
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    az = skirt_az(p)
+    left = (x < 0).astype(float)
+    side = np.where(x < 0, smooth(-0.7, -1.7, az), smooth(0.7, 1.7, az))
+    back = 1 - side
+    vent = smooth(COAT['vent'] + 0.05, COAT['vent'] - 0.01, y)
+    to_r = smooth(-0.22, 0.22, az) * (1 - vent) + (1 - left) * vent
+    free = smooth(0.92, 0.8, y)
+    low = smooth(0.7, 0.5, y)
+    up, lo = free * (1 - low), free * low
+    torso = by_y([(0.82, 'hips'), (0.9, 'spine'), (1.0, 'spine'), (1.1, 'chest')])(p)
+    out = [(i, w * (1 - free)) for i, w in torso]
+    for name, w in (('skL', side * left), ('skR', side * (1 - left)), ('skBL', back * (1 - to_r)), ('skBR', back * to_r)):
+        out.append((IDX[name], up * w))
+        out.append((IDX[name + '2'], lo * w))
+    return out
 
 
 def g_coat():
-    body = body_torso(0.021)
-    flare = lambda p: 0.008 * smooth(0.95, 0.79, p[:, 1])
-    shellp = shell(Prim(lambda p: body(p) - flare(p), body.lo - 0.03, body.hi + 0.03), 0.006)
+    vol = coat_volume()
+    sh = shell(vol, 0.0065)
     arms = body_arms(0.03)
+    body = body_torso(0.021)
     belt = round_box((0, COAT['belt'], 0.1), (0.075, 0.012, 0.012), 0.005)
     buckle = round_box((0, COAT['belt'], 0.112), (0.014, 0.011, 0.004), 0.003)
 
     def belt_on(p):
-        return smax(belt(p), -(body(p) - flare(p) - 0.004), 0.002)
+        return smax(belt(p), -(body(p) - 0.004), 0.002)
 
     def buckle_on(p):
-        return smax(buckle(p), -(body(p) - flare(p) - 0.008), 0.002)
+        return smax(buckle(p), -(body(p) - 0.008), 0.002)
 
-    def field(p):
+    def cut(p):
         y = p[:, 1]
-        d = smax(shellp(p), coat_hem(p) - y, 0.003)
+        d = smax(sh(p), coat_hem(p) - y, 0.003)
         d = smax(d, y - COAT['top'], 0.01)
         for a in arms:
             d = smax(d, -smax(a(p), 1.0 - y, 0.01), 0.01)
         d = smax(d, -coat_open(p), 0.004)
-        d = smin(d, belt_on(p), 0.002)
+        # (the vent up the back)
+        slit = smax(np.abs(p[:, 0]) - 0.0035, smax(0.05 - p[:, 2], y - COAT['vent'], 0.004), 0.002)
+        return smax(d, -slit, 0.002)
+
+    def field(p):
+        d = smin(cut(p), belt_on(p), 0.002)
         return np.minimum(d, buckle_on(p))
 
-    torso_w = by_y([(0.82, 'hips'), (0.9, 'spine'), (1.0, 'spine'), (1.1, 'chest')])
-    owners = [(shellp, torso_w), (Prim(belt_on, belt.lo, belt.hi), torso_w), (Prim(buckle_on, buckle.lo, buckle.hi), torso_w)]
+    whole = Prim(cut, (-0.3, 0.26, -0.2), (0.3, 1.24, 0.32))
+    owners = [(whole, skirt_weights), (Prim(belt_on, belt.lo, belt.hi), rigid('spine')), (Prim(buckle_on, buckle.lo, buckle.hi), rigid('spine'))]
 
     def mats(p, n, own):
         return np.where(own[:, 2] > 0.5, MAT['brass'], MAT['coat'])
 
     def details(p, n, own):
-        # x: on the belt
-        return np.stack([own[:, 1], np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
+        # x: on the belt; y: how far down the skirt (0 at the waist .. 1 at
+        # its hem: where it burns away); z: round it (see skirt_az); w: how
+        # far in from its open fronts (0 on the edge)
+        y = p[:, 1]
+        hem = coat_hem(p)
+        down = np.clip((COAT['waist'] - y) / np.maximum(COAT['waist'] - hem, 0.05), 0, 1)
+        x, z = np.abs(p[:, 0]), p[:, 2]
+        w = np.interp(y, [0.4, 0.55, 0.7, 0.8, 0.88, 0.98, 1.08, 1.2], [0.3, 0.24, 0.17, 0.148, 0.134, 0.118, 0.095, 0.07])
+        edge = np.where(z < 0, np.clip((x - w) / 0.05, 0, 1), 1.0)
+        return np.stack([own[:, 1], down, skirt_az(p), edge], 1)
 
-    return Garment('coat', MAT['coat'], 0.0026, (-0.2, 0.74, -0.15), (0.2, 1.22, 0.16), field, owners, 5000, tau=0.006, details=details, mats=mats, outline=0.6)
+    return Garment('coat', MAT['coat'], 0.0026, (-0.3, 0.26, -0.2), (0.3, 1.24, 0.32), field, owners, 8000, tau=0.006, details=details, mats=mats, outline=0.6)
 
 
 # --------------------------------------------------------------------------------
@@ -834,7 +923,7 @@ def g_coat():
 # his elbows, its hem a little worn and uneven
 # --------------------------------------------------------------------------------
 
-CAPE = dict(hem=0.955)
+CAPE = dict(hem=0.885)
 
 
 def cape_volume():
@@ -842,8 +931,8 @@ def cape_volume():
     # then dropping straight from the points of the shoulders and flaring
     torso = body_torso(0.026)
     arms = body_arms(0.022, start=0.05)
-    drop = yloft([0.9, 0.98, 1.05, 1.11, 1.15], [0.242, 0.236, 0.228, 0.214, 0.178], [0.152, 0.148, 0.143, 0.136, 0.116],
-                 cz=[0.026, 0.022, 0.018, 0.014, 0.01], bottom=None, top=0.04)
+    drop = yloft([0.84, 0.9, 0.98, 1.05, 1.11, 1.15], [0.282, 0.27, 0.252, 0.234, 0.214, 0.178], [0.18, 0.172, 0.16, 0.148, 0.137, 0.116],
+                 cz=[0.04, 0.034, 0.026, 0.019, 0.014, 0.01], bottom=None, top=0.04)
 
     def fn(p):
         d = torso(p)
@@ -851,7 +940,7 @@ def cape_volume():
             d = smin(d, a(p), 0.05)
         return smin(d, drop(p), 0.06)
 
-    return Prim(fn, (-0.32, 0.86, -0.22), (0.32, 1.3, 0.22))
+    return Prim(fn, (-0.34, 0.8, -0.22), (0.34, 1.3, 0.26))
 
 
 def cape_hem(p):
@@ -896,7 +985,7 @@ def g_capelet():
         out = [(IDX['chest'], rest), (IDX['capeB'], cb), (IDX['capeL'], cl * (1 - armL)), (IDX['capeR'], cr * (1 - armR)), (IDX['armL'], cl * armL), (IDX['armR'], cr * armR)]
         return out
 
-    whole = Prim(field, (-0.32, 0.88, -0.2), (0.32, 1.27, 0.2))
+    whole = Prim(field, (-0.34, 0.83, -0.22), (0.34, 1.27, 0.25))
     owners = [(whole, weights)]
 
     def details(p, n, own):
@@ -904,75 +993,12 @@ def g_capelet():
         on_c = (collar(p) < sh(p) + 0.002).astype(float)
         return np.stack([on_c, smooth(1.22, CAPE['hem'], p[:, 1]), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('capelet', MAT['tweed'], 0.0026, (-0.32, 0.88, -0.2), (0.32, 1.27, 0.2), field, owners, 6000, tau=0.006, details=details, outline=0.7)
+    return Garment('capelet', MAT['tweed'], 0.0026, (-0.34, 0.83, -0.22), (0.34, 1.27, 0.25), field, owners, 6400, tau=0.006, details=details, outline=0.7)
 
 
 # --------------------------------------------------------------------------------
-# the breeches: brown wool, full through the thigh, gathered into a band
-# buttoned in brass just below each knee
-# --------------------------------------------------------------------------------
-
-BAND = dict(top=0.462, bot=0.43)
-PELVIS = dict(y=[0.66, 0.7, 0.76, 0.82, 0.88, 0.92], rx=[0.118, 0.142, 0.15, 0.142, 0.13, 0.124], rz=[0.088, 0.1, 0.104, 0.098, 0.09, 0.088], cz=[0.018, 0.018, 0.016, 0.012, 0.008, 0.006])
-BLEG = dict(y=[0.43, 0.44, 0.46, 0.475, 0.5, 0.54, 0.59, 0.64, 0.7, 0.76],
-            r=[0.046, 0.047, 0.048, 0.058, 0.068, 0.074, 0.076, 0.075, 0.074, 0.071],
-            cx=[FOOT_X, FOOT_X, FOOT_X, FOOT_X, 0.085, 0.086, 0.086, 0.085, 0.083, 0.08],
-            cz=[0.004, 0.004, 0.004, 0.002, -0.006, -0.006, -0.002, 0.004, 0.008, 0.012])
-
-
-def g_breeches():
-    pelvis = yloft(PELVIS['y'], PELVIS['rx'], PELVIS['rz'], cz=PELVIS['cz'], bottom=0.04, top=0.01)
-    legs = [yloft(BLEG['y'], BLEG['r'], np.array(BLEG['r']) * 1.03, cx=s * np.array(BLEG['cx']), cz=BLEG['cz'], bottom=0.004, top=0.04) for s, _ in SIDES]
-    bands = [yloft([BAND['bot'], BAND['top']], [0.05, 0.05], [0.051, 0.051], cx=[s * FOOT_X] * 2, cz=[0.004] * 2, bottom=0.004, top=0.004) for s, _ in SIDES]
-    buttons = [ellipsoid((s * (FOOT_X + 0.05), 0.446, -0.004), (0.004, 0.0062, 0.0062)) for s, _ in SIDES]
-
-    def folds(p, s):
-        x, y, z = p[:, 0] - s * 0.085, p[:, 1], p[:, 2]
-        az = np.arctan2(z, x * s)
-        # soft wool, gathered into the band: folds radiating up from it, and
-        # sagging creases across the back of the knee
-        g = smooth(0.58, 0.47, y) * smooth(0.455, 0.48, y)
-        f = 0.004 * np.sin(az * 9 + y * 20 + s) * g
-        back = smooth(0.2, 0.9, np.sin(az))
-        for y0 in (0.5, 0.53):
-            f = f + 0.003 * np.exp(-(((y - y0 - 0.015 * np.cos(az)) / 0.007) ** 2)) * back
-        return -f
-
-    def inseam(p):
-        x, y = p[:, 0], p[:, 1]
-        return np.maximum(np.abs(x) - (0.003 + np.maximum(0, 0.66 - y) * 0.25), y - 0.665)
-
-    def field(p):
-        d = pelvis(p)
-        for (s, _), q in zip(SIDES, legs):
-            d = smin(d, q(p) + folds(p, s), 0.03)
-        d = smax(d, -inseam(p), 0.01)
-        d = smax(d, p[:, 1] - 0.93, 0.01)
-        for b in bands:
-            d = smin(d, b(p), 0.004)
-        for b in buttons:
-            d = smin(d, b(p), 0.0015)
-        return d
-
-    kn = KNEE_Y
-    owners = [(pelvis, rigid('hips'))]
-    for q, (s, L) in zip(legs, SIDES):
-        owners.append((q, by_y([(kn - 0.02, 'shin' + L), (kn + 0.04, 'thigh' + L), (0.66, 'thigh' + L), (0.78, 'hips')])))
-    owners += [(b, rigid('shin' + L)) for b, (s, L) in zip(bands, SIDES)]
-    owners += [(b, rigid('shin' + L)) for b, (s, L) in zip(buttons, SIDES)]
-
-    def mats(p, n, own):
-        return np.where(own[:, 5:7].sum(1) > 0.5, MAT['brass'], MAT['breeches'])
-
-    def details(p, n, own):
-        # x: on the band
-        return np.stack([own[:, 3] + own[:, 4], np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
-
-    return Garment('breeches', MAT['breeches'], 0.0026, (-0.2, 0.41, -0.14), (0.2, 0.95, 0.15), field, owners, 7000, tau=0.012, details=details, mats=mats, outline=0.7)
-
-
-# --------------------------------------------------------------------------------
-# his forearms and hands, his shins and bare feet (a ghost's)
+# his forearms and hands (a ghost's; below his coat he's a ghost's tail,
+# which the game draws: game/ecto.js)
 # --------------------------------------------------------------------------------
 
 
@@ -1042,55 +1068,6 @@ def g_arms():
         return np.stack([np.zeros(len(p)), 1 + hand, u, s], 1)
 
     g = Garment('arms', MAT['skin'], 0.0015, (-0.33, 0.55, -0.075), (0.33, 0.95, 0.075), field, owners, 6200, tau=0.006, details=details, outline=0.6)
-    g.sparse = True
-    return g
-
-
-def g_legs():
-    """Long, lean shins out of the knee bands, the bone sharp down their
-    front, a calf behind; and bare feet: a narrow heel, a high arch, the
-    ball of the foot and five toes, the big one longest, relaxed."""
-    parts, owners = [], []
-    for s, L in SIDES:
-        x = s * FOOT_X
-        shin = yloft([ANKLE_Y - 0.01, 0.12, 0.2, 0.29, 0.36, 0.42, 0.465], [0.026, 0.028, 0.032, 0.037, 0.039, 0.038, 0.037], [0.028, 0.03, 0.035, 0.042, 0.044, 0.041, 0.039],
-                     cx=[x] * 7, cz=[0.004, 0.006, 0.01, 0.012, 0.01, 0.006, 0.004], bottom=0.01, top=0.01)
-        heel = ellipsoid((x, 0.036, 0.028), (0.025, 0.032, 0.032))
-        arch = round_cone((x, 0.045, 0.0), (x - s * 0.006, 0.028, -0.095), 0.03, 0.024)
-        ball = ellipsoid((x - s * 0.006, 0.02, -0.112), (0.04, 0.02, 0.028))
-        toes = []
-        for k in range(5):
-            # (the big toe on the inside, the rest stepping back and down)
-            ox = x - s * (0.026 - k * 0.0128)
-            z0 = -0.128 + 0.004 * k
-            ln = [0.042, 0.032, 0.029, 0.025, 0.021][k]
-            r = [0.0115, 0.0082, 0.0077, 0.0072, 0.0066][k]
-            toes.append(stroke([V(ox, 0.019, z0), V(ox - s * 0.002 * k * 0.3, 0.015, z0 - ln * 0.6), V(ox - s * 0.002 * k * 0.4, 0.011, z0 - ln)], [r, r * 0.95, r * 0.9]))
-        ps = [shin, heel, arch, ball] + toes
-        parts.append(ps)
-        ball_z = -TOE[1]
-        owners += [(shin, by_y([(ANKLE_Y + 0.02, 'foot' + L), (ANKLE_Y + 0.05, 'shin' + L)])), (heel, rigid('foot' + L)), (arch, along(lambda p: -p[:, 2], [(0.08, 'foot' + L), (0.11, 'toe' + L)])),
-                   (ball, along(lambda p: -p[:, 2], [(-ball_z - 0.012, 'foot' + L), (-ball_z + 0.004, 'toe' + L)]))]
-        owners += [(t, rigid('toe' + L)) for t in toes]
-
-    def field(p):
-        out = np.full(len(p), 1.0)
-        for ps in parts:
-            d = smin(ps[0](p), ps[1](p), 0.02)
-            d = smin(d, ps[2](p), 0.02)
-            d = smin(d, ps[3](p), 0.016)
-            for q in ps[4:]:
-                d = smin(d, q(p), 0.005)
-            out = np.minimum(out, d)
-        return out
-
-    def details(p, n, own):
-        # y: 3 the shin, 4 the foot; z: height; w: side
-        s = np.where(p[:, 0] < 0, -1.0, 1.0)
-        foot = 1 - own[:, 0] - own[:, 9]
-        return np.stack([np.zeros(len(p)), 3 + foot, p[:, 1], s], 1)
-
-    g = Garment('legs', MAT['skin'], 0.0016, (-0.15, -0.012, -0.19), (0.15, 0.48, 0.07), field, owners, 6000, tau=0.006, details=details, outline=0.6)
     g.sparse = True
     return g
 
@@ -1199,14 +1176,13 @@ def _cached(garments):
 def build():
     t0 = time.time()
     build_rig()
-    garments = [g_head(), g_hair(), g_hat(), g_shirt(), g_sleeves(), g_waistcoat(), g_coat(), g_capelet(), g_breeches(), g_arms(), g_legs(), g_glass(), g_pipe()]
+    garments = [g_head(), g_hair(), g_hat(), g_shirt(), g_sleeves(), g_waistcoat(), g_coat(), g_capelet(), g_arms(), g_glass(), g_pipe()]
     _cached(garments)
     out = OUT
     only = os.environ.get('ONLY')
     if only:
         out = OUT + '-dbg'
         garments = [g for g in garments if g.name in only.split(',')]
-    heels = [lst(V(s * FOOT_X, 0.03, 0.045)) for s, _ in SIDES]
     rig = dict(
         hipY=HIP_Y, hipJoint=list(HIP_JOINT), thigh=THIGH, shin=SHIN, toe=list(TOE), chestY=CHEST_Y, headY=HEAD_Y,
         shoulder=list(SHOULDER), upperArm=UPPER_ARM, forearm=FOREARM, armRest=ARM_REST, kneeY=KNEE_Y,
@@ -1216,11 +1192,15 @@ def build():
         pipe=dict(top=lst(PIPE_TOP), bowl=lst(PIPE['bowl'])),
         # the glass: its lens's centre and radius, which way it faces
         glass=dict(c=lst(GLASS['c']), r=GLASS['R'], n=lst(GLASS['dn']), grip=lst(GLASS['A'])),
-        # where wisps peel off: his heels (on the feet), the nape of his
-        # neck (on the head)
-        heels=heels, nape=lst(V(0.0, 1.3, 0.07)),
+        # where wisps peel off: the coat's hem (on the skirt's lower
+        # springs: [bone, bind position]), the nape of his neck (on the head)
+        hem=[['skBL2', lst(V(-0.11, 0.36, 0.25))], ['skBR2', lst(V(0.11, 0.36, 0.25))], ['skL2', lst(V(-0.235, 0.39, 0.07))], ['skR2', lst(V(0.235, 0.39, 0.07))]],
+        nape=lst(V(0.0, 1.3, 0.07)),
         capePiv={k: lst(v) for k, v in CAPE_PIV.items()}, tailPiv={k: lst(v) for k, v in TAIL_PIV.items()},
-        cuffU=CUFF_U, band=[BAND['bot'], BAND['top']], footX=FOOT_X,
+        skirtPiv={k: lst(v) for k, v in SKIRT_PIV.items()}, skirt=dict(waist=COAT['waist'], vent=COAT['vent']),
+        # where his ghost's tail leaves him (bind space, carried by his hips)
+        tailRoot=lst(TAIL_ROOT),
+        cuffU=CUFF_U,
         hat=dict(piv=lst(HAT_PIV), c=lst(HAT_C), top=round(float(from_hat(HAT_C + V(0, HAT_RAD[1] + 0.016, 0))[1]), 4)),
     )
     B.export(garments, out, MAT, rig, 'specter', 'specter.py')
