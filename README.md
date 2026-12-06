@@ -2065,8 +2065,8 @@ down in a poof of sparks as a gust takes his beard, Bramble gives a happy
 little hop, ears springing up, tail going like anything, Hazel pops a
 shove-it, her board spinning a whole turn under her, and Birch draws in an
 iai flash — the blade whipping out in a cut — flicks it clean and slides it
-home; Specter raises his glass to his eye and peers at you through it, then
-blows a puff of smoke. The arrow keys (or a
+home; Specter tips his hat to you, raises his glass to his eye and peers at
+you through it, then blows a puff of smoke. The arrow keys (or a
 sideways swipe) step through them in turn. On a tall screen the title camera
 stands back and looks down the road so the runner shows above the grid (the
 taller the screen, the further down it looks: the grid takes more of a
@@ -3118,117 +3118,112 @@ triangles; his simulation costs less per frame than the skater's.
 
 ### The ghost detective
 
-![Specter turned round like his sheet, standing about and floating along; side on, the ochre of his waistcoat through the forearm that holds up his glass; from the chase camera slipping across a lane, his head leading and a wisp streaming the other way; folded low in a slide, the glass tucked to his chest](docs/specter.jpg)
+![Specter turned round lounging on the air, a hand behind his head, his greatcoat giving way to ghost-flame toward its hem and his tail curled under him; gliding along hunched on the scent, the glass up and a hand behind his back, his tail streaming; from the chase camera slipping across a lane, an echo of him left standing where he was; mid-twirl over a jump, the coat flared out like a bell; laid out flat in a slide, the glass thrust out ahead](docs/specter.jpg)
 
-Specter, a short Victorian detective who's been dead since the 1800s and
-still dresses for work (`tools/runner/specter.py`, sculpted the way the
-others are to his four-view sheet, `tools/characters/specter-sheet.jpg`):
-about seven heads tall, 1.48 m to the top of his head and a little over
-1.55 m to the crown of his hat; lean and long in the shin. A handsome,
-angular face - high cheekbones with the cheeks falling in under them, a long
-straight nose, a firm jaw angled down to a square chin - and a small curled
-mustache, waxed up at its ends. The shader draws the rest: almond eyes with
-dark irises under a heavy upper lid, looking just ahead and a touch down;
-dark angular brows, his left lifted in an arch and his right drawn level and
-low; and a lopsided smile that rises to his left, where a bent briar pipe
-sits at the corner of it. Dark wavy hair falls out from under a crooked tweed
-deerstalker (lower over his right ear, tipped back a little, its ear flaps
-folded up flat against the crown and tied in a bow on top): a forelock over
-his right brow, curls over the tops of his ears, longer waves down his nape
-to his collar. A checked brown capelet hangs from a turned-down collar over
-his shoulders; under it a sleeveless coat of the same check, cut away down
-the front, a half-belt and a brass buckle across its back; an ochre
-waistcoat, pointed at the front, buttoned in brass, a brass watch chain
-looped between its pockets; a cream linen shirt, open at the throat, its
-sleeves rolled thick to just below the elbow and its tails hanging out under
-the waistcoat, split at the sides; brown wool knee breeches, full through the
-thigh and gathered into bands buttoned in brass below the knee. Bare feet,
-toes and all. In his right fist, a brass magnifying glass on a turned
-wooden handle. The tweed's check (blocks where the ground check's bands cross,
-a dark windowpane over them, a fine rust overcheck every third, the twill's
-diagonal ribs) is drawn by the shader and laid round him, so it rides every
-fold.
+Specter, a Victorian detective who's been dead since the 1800s and is
+still on the case (`tools/runner/specter.py`, sculpted the way the others are
+to his four-view sheet, `tools/characters/specter-sheet.jpg`). A ghost first
+and a detective second, and he reads as both at a glance down the road: a
+boy's head a size up on him under a crooked tweed deerstalker, the checked
+brown capelet and greatcoat, and below the coat no legs at all - only a long
+glowing tail of him. A handsome, angular face - high cheekbones, a long
+straight nose, a firm jaw and a square chin - a small curled mustache, and
+the shader draws the rest: almond eyes whose irises glow, brightening to a
+pinpoint at their centres; arched brows; and a lopsided smile with a bent
+briar pipe at the corner of it. Dark wavy hair falls out from under the hat
+(it rides on a bone of its own, so it can lift off his head and settle back).
+A checked capelet hangs from a turned-down collar over his shoulders; under it
+an Inverness greatcoat, sleeveless and cut generous and light, flaring from a
+half-belt (a brass buckle across its back) to a hem swept up at the front, a
+vent up the back; an ochre waistcoat buttoned in brass, a brass watch chain; a
+cream shirt, its sleeves rolled to the elbow. In his right fist, a brass
+magnifying glass. The tweed's check (blocks where the ground check's bands
+cross, a dark windowpane over them, a fine rust overcheck every third, the
+twill's diagonal ribs) is drawn by the shader and laid round him, so it rides
+every fold.
 
 **His flesh is a ghost's.** Everything of him that isn't clothes or carried -
-head, neck, ears, forearms, hands, shins and feet - is drawn by a pass of its
-own after everything solid (`FS_SPECTER_GHOST`, on the same skinned body: the
-body's triangles are split in two lists over the same vertices, so the solid
-pass, its ink hull and the ghost each draw only their own). It's translucent,
-so whatever's behind him shows through it - the road, the scenery, and his
-own clothes: seen side on, the warm ochre of his waistcoat through the
-forearm that holds up his glass. An aquamarine glow, lit softly, a deeper teal
-in its hollows; lighter and more solid toward his edges where you look
-through more of him, with a fine teal line on his very silhouette in place of
-the ink hull (a hull would show through him as a dark lining); and visibly
-uneven - drifting clouds of him thicker and thinner, slow streaks of light
-rising through him, his forearms thinnest of all, his face, hands and feet
-holding together best. In places he thins away to nothing, raggedly, the
-world showing through: the rim of his left ear, his right wrist between the
-cuff and the glass, a stretch of his left shin (and less, his right ear and
-right shin), the fades wandering a little as he goes. His eyes, brows and
-smile are drawn all but solid wherever they fall, so his expression always
-carries. He breathes - a little more or less there from moment to moment -
-and flickers when he's hit. His glow keeps its colour through Hell's drain;
-so do his waistcoat and his brass. His shadow is lighter where he is.
+head, neck, ears, forearms and hands - is drawn by a pass of its own after
+everything solid (`FS_SPECTER_GHOST`, on the same skinned body: the body's
+triangles are split in two lists over the same vertices, so the solid pass,
+its ink hull and the ghost each draw only their own). It's translucent, so
+whatever's behind him shows through it: an aquamarine glow, a deeper teal in
+its hollows, bright toward his edges where you look through the most of him,
+with a fine teal line on his very silhouette in place of the ink hull;
+drifting clouds of him thicker and thinner, slow streaks of light rising
+through him, thinning away raggedly to nothing in places. His eyes, brows and
+smile are drawn all but solid, so his expression always carries. **His
+clothes give way to him**: toward its hem the greatcoat's check fades through
+into his own light in tongues licking up it, and the hem itself burns away
+into ghost-flame, ragged and flickering, a band of pale fire along what's
+left (and a little of the capelet's). His cool light falls on the underside
+of everything he wears. He breathes, and flickers when he's hit; his glow,
+his waistcoat and his brass keep their colour through Hell's drain.
 
-**He floats.** He runs on the shared runner exactly as everyone else does -
+**His tail** (`src/game/ecto.js`) leaves his hips inside his clothes, falls
+out from under the coat and streams away behind him, tapering to a point
+that breaks into flame. Its spine is a chain of twelve particles stepped
+(Verlet, at a fixed 1/120 s) toward where his pose holds it - firmly near the
+hips, loosely toward the tip - and swung by everything he does: thrown out
+sideways and whipped back across a lane, stretched down as he leaps and
+floating up as he falls, kept off the road. The tube is rebuilt round the
+spine every frame (a Catmull-Rom through the particles, rings carried down it
+without twisting) and drawn twice: translucent with a bright rim and light
+running down it, and a soft glow standing off it - two draw calls, a few
+hundred vertices.
+
+**He never runs.** He's on the shared runner exactly as everyone else is -
 the same lanes on the same spring (CONFIG's 32/s), the same jump (1.6 m,
 0.64 s), the same slide, the same box to be hit in, at the same speed on the
-same curve and with the same companion perks: nothing of how he looks touches
-any of it, and he can't pass through anything. (Driven through the same
-inputs as Rowan, frame by frame at 60 fps, 30 fps and 30 fps with a hitch, his
-position, height and swept hit box match exactly. What a bridge overhead has
-to clear is the top of his hat, floating, by the shared rule.) Only his look
-floats: all of him is lifted about 10 cm off the road on his own bones, never
-touching it - his lowest toe stays 7 cm up through his stride at any speed
-and a few centimetres up through a slide - and there's no footfall: a
-buoyant stride, slower than a run and keyed rather than planted. As one knee
-comes forward the other bare foot trails behind, toes relaxed, then swings
-through as his body rises and settles in a shallow arc, twice a stride. He
-leans forward with his head tilted, as if something just ahead has caught
-his eye, his free arm swinging easy; the glass held as his sheet holds it,
-the upper arm drawn back at his side and the forearm level across the front
-of his waistcoat, the glass up before his chest, bobbing gently in his grip
-(on a spring of its own).
+same curve and with the same companion perks: nothing of how he looks
+touches any of it, and he can't pass through anything. Only his look moves
+like what he is:
 
-- **Across a lane** his head and shoulders lead the turn, leaning into it and
-  looking where he's going, while his hips roll the other way on a slower
-  spring, so his heels - and the wisps off them - drift sideways for a
-  moment before they catch up.
-- **Over a jump** he gathers his knees up under him, his free arm out for
-  balance, and opens back into his stride as he comes down; he doesn't land
-  so much as settle, a soft give through the knees.
-- **Under a slide** he folds low over his knees, gliding, the glass tucked in
-  against his chest, the brim of his hat tipped forward and the smoke off
-  his pipe streaming back over him. His legs fold up under him before his
-  hips sink, and his hips rise again before his legs open out, so his toes
-  never reach the road.
-- **His capelet and his shirttail** hang on springs - the capelet's two sides
-  and its back off his shoulders, the shirt's tails front and back off his
-  hips - pushed back by the headwind and away from his own acceleration, so
-  they lift a beat after his shoulders move, float up as he rises over a
-  jump and settle as he comes down.
-- **Standing about** he floats, bobbing on the air, his bare feet hanging,
-  looking round with the glass up; picked on the title screen, he raises the
-  glass to his eye and peers at you through it, then blows a puff of smoke.
+- **The glide** (in place of a run): he hangs a hand's breadth over the road
+  and is carried along it, rising and settling on the air in a slow
+  figure-eight, his tail swimming behind him in an S that runs down to its
+  tip - a sleuth on the scent: hunched forward, his free hand clasped behind
+  his back, the glass held up before him to the road ahead. Every few
+  seconds a beat of the case: he sweeps the glass and his gaze to one side
+  to look into something, or snaps it up to his eye - aha! - and draws up
+  tall.
+- **Across a lane** he doesn't step, he slips: all of him smeared sideways
+  along the dash, head and shoulders leading, and pale echoes of him left
+  standing in the air where he was (his skinned body again, frozen in that
+  moment's pose and fading over a third of a second), his tail and coat
+  whipping out behind and catching up, his hat a beat late.
+- **Over a jump**, a flourish, in turn: a twirl - drawn up tall and spun
+  right round, the greatcoat flaring out like a bell, a hand clapped to his
+  hat, the glass flung out - or a loop, curled up tight and turned head over
+  heels about his middle, the tail drawn round after him. Timed from
+  take-off, so a turn begun always comes right round. He doesn't land so
+  much as settle.
+- **Under a slide**, on the trail: laid out flat along the road like a
+  swimmer diving, nose down, the glass thrust out ahead of him, a hand on his
+  hat, coat and tail streaming straight back.
+- **Standing about** he lounges on the air, leant back as if in an armchair,
+  a hand behind his head, his tail curled under him, turning the glass to
+  look at this and that; picked on the title screen, he tips his hat to you,
+  peers at you through the glass and blows a puff of smoke.
+- **Everything about him streams**: the capelet on three springs and the
+  coat's skirt on four panels (each bending at the waist and again lower
+  down, the lower a little later, so a wave runs down it), pushed back by the
+  headwind and away from his own acceleration, flung out by a twirl; waves
+  running down both in the vertex shader; the hat lifting off his head as he
+  drops away under it.
 
 **What drifts off him** (`src/game/haunt.js`, in his own space, blown back by
 a share of the air streaming past him - they're his, and cling to him, so
 they stay with him on screen, two draw calls, none while the air is clear):
-a thin curl of pearl-grey smoke rising off the pipe's bowl, a little puff at a
-time, each growing and thinning as it rises - straight up as he stands,
-bending back further the faster he goes, streaming back over him as he
-ducks - and every couple of seconds a proper puff blown out of the side of
-his mouth, big soft clouds that swell out to his right and drift back over
-his shoulder toward you, the ember in the bowl brightening as he draws on
-it; and narrow aquamarine wisps of him that peel away from his heels and the
-hair at his nape every fraction of a second as he goes - a strand drawn out
-of him for a moment, then let go to drift, curl and fade - streaming
-sideways against a lane change. They're drawn as ribbons turned to the
-camera, a deeper teal at their edges, so from behind, where you'll see them
-all run long, they read against the brightest road.
+a thin curl of pale ghost-green smoke rising off the pipe's bowl, bending back
+further the faster he goes, and every couple of seconds a proper puff blown
+out of the side of his mouth, the ember in the bowl brightening as he draws
+on it; and narrow aquamarine wisps of him that peel away from his coat's hem,
+his tail's tip and the hair at his nape - a strand drawn out of him for a
+moment, then let go to drift, curl and fade (none mid-flourish, where they'd
+only scribble circles).
 
-His mesh is about 66k triangles; the low-gravity thruster's vapour comes off
+His mesh is about 57k triangles; the low-gravity thruster's vapour comes off
 his hands as everyone's does. To work on him, `SPECTER_CACHE=<dir>
 python3 tools/runner/specter.py` keeps each garment's mesh and uses it
 again (`REBUILD=hair,hat` meshes those afresh); `?runner=specter` in the
@@ -4298,12 +4293,15 @@ src/game/                     game loop, player (the runners' shared core:
                               carried and sheathed and the arms that reach
                               for it, his tail and the obi's ends on
                               ropes, ears, and how he moves between them),
-                              specter (his palette, the float that stands
-                              in for a run, his poses, the capelet's and
-                              shirttail's springs, the glass in his grip,
-                              his flesh drawn by a ghost's pass of its own)
-                              and haunt (the smoke off his pipe and the
-                              wisps peeling off him),
+                              specter (his palette, the glide that stands
+                              in for a run and its beats, the twirl and the
+                              loop, the dash's smear and echoes, the
+                              capelet's and the coat's four panels' springs,
+                              the hat, the glass, his flesh drawn by a
+                              ghost's pass of its own), ecto (his tail: a
+                              simulated spine and the tube round it) and
+                              haunt (the smoke off his pipe and the wisps
+                              peeling off him),
                               hands (fingers that curl, spread and grip:
                               the shapes, and a spring for every digit),
                               kit (body geometry, sheet
