@@ -18,6 +18,7 @@ import {
 import { P, part, merge, rgbOf } from '../render/geo.js';
 import { CONFIG } from '../config.js';
 import { Planets } from './planets.js';
+import { gemGeometry } from './gems.js';
 
 // A World owns its palette/lighting uniforms, its sky dome and every prop
 // batch it can place. World *definitions* (village.js etc.) describe the art;
@@ -141,11 +142,33 @@ export class World {
     this.built = true;
   }
 
+  // The same, from what the worker that builds worlds off the main thread
+  // wrote down as it ran def.build (see world/build-worker.js): each prop's
+  // batch made from its finished geometry, a prop a step - the same batches,
+  // in the same order, as build() makes. (def.adopt(name, geometry), if the
+  // world has one, is shown each prop as build() would have shown it: what
+  // the world notes of its props as it builds them.)
+  *buildFrom(ops) {
+    if (this.built) return;
+    const b = new WorldBuilder(this);
+    for (const op of ops) {
+      applyOp(b, op, this.def);
+      yield;
+    }
+    this.markObstacles();
+    this.markHidden();
+    this.built = true;
+  }
+
   // The door INTO `def`'s world (def.door), built into this shared set of
-  // doors (see Game), its batches named `<id>.<name>`. Returns them.
-  addDoor(def) {
+  // doors (see Game), its batches named `<id>.<name>`. Returns them. (ops:
+  // the worker's record of def.door, if it built it.)
+  addDoor(def, ops = null) {
     const before = new Set(this.batches.values());
-    def.door(new WorldBuilder(this).prefixed(`${def.id}.`));
+    if (ops) {
+      const b = new WorldBuilder(this);
+      for (const op of ops) applyOp(b, op, def);
+    } else def.door(new WorldBuilder(this).prefixed(`${def.id}.`));
     const added = [...this.batches.values()].filter((b) => !before.has(b));
     this.markHidden(added);
     return added;
@@ -316,6 +339,36 @@ export class World {
   }
 }
 
+// A geometry as the worker sent it (see pack in world/build-worker.js).
+function unpack(g) {
+  const geo = new THREE.BufferGeometry();
+  for (const [name, array, itemSize, normalized] of g.attrs) geo.setAttribute(name, new THREE.BufferAttribute(array, itemSize, normalized));
+  if (g.index) geo.setIndex(new THREE.BufferAttribute(g.index, 1));
+  if (g.groups) for (const x of g.groups) geo.addGroup(x.start, x.count, x.materialIndex);
+  if (g.drawRange) geo.setDrawRange(g.drawRange.start, g.drawRange.count);
+  return geo;
+}
+
+const UNIFORM = { Vector2: THREE.Vector2, Vector3: THREE.Vector3, Vector4: THREE.Vector4, Color: THREE.Color };
+
+// One thing the worker's build wrote down, done here with the real builder.
+function applyOp(b, op, def) {
+  if (op.k === 'u') {
+    const u = op.u;
+    b.u[u.name] = { value: u.cls ? new UNIFORM[u.cls]().fromArray(u.a) : u.num };
+  } else if (op.k === 'shape') {
+    const geo = unpack(op.geometry);
+    if (op.method === 'toon') def.adopt?.(op.name, geo);
+    b[op.method](op.name, geo, ...op.args);
+  } else if (op.k === 'call') {
+    b[op.method](op.name, ...op.args);
+  } else if (op.k === 'gems') {
+    b.gemsFrom(def.gem, unpack(op.geometry));
+  } else if (op.k === 'planets') {
+    b.planets(def.planets);
+  } else throw new Error(`unknown build step ${op.k}`);
+}
+
 // Fluent helper handed to world definitions.
 class WorldBuilder {
   constructor(world) {
@@ -405,20 +458,18 @@ class WorldBuilder {
   // (a step for each kind of stone: cut and faceted, a world's whole set of
   // them is one of the longest things it builds)
   *gems(spec) {
-    const kinds = [...spec.stones, spec.crown];
-    const size = CONFIG.gems.size;
-    const cut = [];
-    for (const [i, kind] of kinds.entries()) {
-      const g = merge(kind.parts());
-      const uv = g.attributes.uv.array;
-      for (let j = 0; j < uv.length; j += 2) {
-        uv[j] = i;
-        uv[j + 1] = 0;
-      }
-      cut.push(g);
-      yield;
+    let geo = null;
+    for (const g of gemGeometry(spec, CONFIG.gems.size)) {
+      if (g) geo = g;
+      else yield;
     }
-    const geo = merge(cut).scale(size, size, size);
+    this.gemsFrom(spec, geo);
+  }
+
+  // The batches for a world's stones, from their geometry (see gemGeometry:
+  // made here, or by the worker that builds worlds off the main thread).
+  gemsFrom(spec, geo) {
+    const kinds = [...spec.stones, spec.crown];
     const o = { spin: spec.motion, look: spec.look };
     const mat = makeGemMaterial(this.u, { ...o, polish: spec.polish, kinds: kinds.map((k) => k.texture || {}) });
     this.world.addBatch('gems', new KindBatch('gems', geo, mat, makeInkMaterial(mat, spec.ink ?? 0.026), 220));

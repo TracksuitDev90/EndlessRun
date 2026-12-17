@@ -219,6 +219,10 @@ export class UI {
     this.loader = new Loader();
     this.coarse = window.matchMedia('(pointer: coarse)').matches;
     document.body.classList.toggle('touch', this.coarse);
+    // (Safari on an iPhone only shows a button's :active press - every
+    // button here sinks onto its shadow when pressed - if something under
+    // the finger listens for touches; this does, and does nothing)
+    document.addEventListener('touchstart', () => {}, { passive: true });
     buildLogo($('logo'), title);
     document.title = title;
     this.inkEl = $('ink');
@@ -651,6 +655,9 @@ export class UI {
   // once, so a second tap on a card as the run starts does nothing.
   layers() {
     const top = ['palmenu', 'crash', 'pause'].map($).find((m) => m.classList.contains('show')) || null;
+    // (which card's up, for the stylesheet: the run's score and buttons
+    // step back behind the crash card, which says all they would)
+    $('ui').dataset.card = top?.id || '';
     for (const el of $('ui').children) {
       if (el.id === 'stats') continue;
       const gone = el.classList.contains('screen') && !el.classList.contains('show');

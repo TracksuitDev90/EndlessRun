@@ -6,7 +6,7 @@ import { World } from '../world/world.js';
 import { WORLD_ORDER } from '../world/index.js';
 import { RNG } from '../core/rng.js';
 import { Course } from './course.js';
-import { ChunkStreamer } from './chunks.js';
+import { ChunkStreamer, LEAF_SET } from './chunks.js';
 import { ObstacleField } from './obstacles.js';
 import { GemField } from './gems.js';
 import { Sparkles } from '../render/sparkles.js';
@@ -22,7 +22,8 @@ import { COMPANIONS, companionById } from './companions.js';
 import { Progress } from './progress.js';
 import { Powers, POWERS } from './powers.js';
 import { PowerFx } from './powerfx.js';
-import { Preparer, warmObjects, compileObjects, uploadObjects, waitFor } from './prep.js';
+import { Preparer, warmObjects, compileObjects, uploadObjects, waitFor, HURRY } from './prep.js';
+import { WorldBuilds } from '../world/builds.js';
 
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const smooth01 = (e0, e1, x) => {
@@ -96,6 +97,8 @@ export class Game {
     this.doors = new World({ id: 'doors', name: 'doors', env, build() {} }, { sky: false });
     // the work done ahead of time, between frames (see prep.js)
     this.prep = new Preparer();
+    // (the worlds' builds, off the main thread: see world/builds.js)
+    this.builds = new WorldBuilds();
     this.late = 0; // how many times a world had to be finished at once (?debug)
     this.course = new Course(this.worlds, (w) => this.wantWorld(w));
     this.chunks = new ChunkStreamer(this);
@@ -262,7 +265,10 @@ export class Game {
     }
     if (!w.built) {
       ctx.stage = 'build';
-      for (const _ of w.build()) {
+      // built by the worker while the frames carry on, its batches then made
+      // here a prop a step; or here, if it can't be (or it's wanted at once)
+      const ops = yield* this.workerBuild(w, false, ctx);
+      for (const _ of ops ? w.buildFrom(ops) : w.build()) {
         ctx.progress?.('build');
         yield;
       }
@@ -278,13 +284,29 @@ export class Game {
     }
     if (ctx.door && !w.doorReady) {
       ctx.stage = 'door';
-      w.doorBatches ??= this.doors.addDoor(w.def);
+      if (!w.doorBatches) {
+        const ops = yield* this.workerBuild(w, true, ctx);
+        w.doorBatches ??= this.doors.addDoor(w.def, ops);
+      }
       yield;
       for (const b of w.doorBatches) b.weld();
       const objects = w.doorBatches.flatMap((b) => [b.mesh, b.ink]);
       yield* compileObjects(r, cam, objects, o);
       yield* uploadObjects(r, cam, objects, o);
       w.doorReady = true;
+    }
+  }
+
+  // A world's build (or with door, the door into it's) from the worker:
+  // the list of its steps, or null to build it here - if there's no worker,
+  // it failed, or the world's wanted at once (a step that can't wait).
+  *workerBuild(w, door, ctx) {
+    if (ctx.now || ctx.burst) return null;
+    try {
+      return yield waitFor(this.builds.build(w.id, door), true);
+    } catch (e) {
+      if (e !== HURRY) console.warn(`[builds] ${w.id}`, e);
+      return null;
     }
   }
 
@@ -1412,6 +1434,11 @@ export class Game {
     if (this.portal.active) {
       const door = this.door;
       this.portal.place(-(door.quadD - this.origin));
+      // Whether anything of the world beyond can be seen yet: not while the
+      // door's leaves are still shut across the opening (they swing open as
+      // the camera nears them, in the vertex shader: see placeGate and mode
+      // 3 in VS_OBJECT), so until then it isn't drawn at all (see render).
+      this.portal.open = this.leavesOpen(door);
       const t = smooth01(55, 0, door.quadD - this.dist);
       lerpEnvUniforms(this.player.u, this.current.u, this.next.u, t);
       if (this.current.def.env.drain && !this.next.def.env.drain) this.wellUp(t);
@@ -1431,6 +1458,24 @@ export class Game {
       }
       if (this.camDist() >= door.quadD - 0.45) this.crossDoor();
     }
+  }
+
+  // Whether the leaves of the door into door.seg's world have begun to swing
+  // open. They're shut for as long as the camera is at least uAnim.z from
+  // them (their swing, t = 1 - smoothstep(uAnim.y, uAnim.z, aP), is 0 there;
+  // aP is the camera's distance to their hinge along the run, exactly as
+  // the shader has it), and with them shut the doorway shows nothing of the
+  // world beyond: the leaves (which never breathe with the dream, so they
+  // stay as the opening is) cover it, edge to edge. A door with no leaves,
+  // or anything not as expected, is always open.
+  leavesOpen(door) {
+    const g = door.seg.world.def.gate;
+    const leaf = this.doors.batches.get(`${door.seg.world.id}.gateLeaf`);
+    const anim = leaf?.materials[0].uniforms.uAnim?.value;
+    if (!anim || Math.round(anim.x) !== 3 || !g) return true;
+    const hinge = door.quadD - LEAF_SET; // where placeGate hangs them
+    // (a metre to spare: never a frame late)
+    return hinge - this.camDist() < anim.z + 1;
   }
 
   crossDoor() {
@@ -1711,14 +1756,41 @@ export class Game {
     // being put on the GPU was drawn into
     if (this.prep.busy) this.prep.run(this.prepBudget());
     r.clear(true, true, true);
-    this.portal.depthMesh.visible = this.portal.active;
-    if (this.portal.active) {
+    // The world beyond the doorway is drawn through it only once its door
+    // has begun to open (see leavesOpen): for the seconds of the run-up
+    // while the leaves are shut, it would be a whole second world drawn -
+    // every draw call and vertex of it - for nothing on screen. (The plug
+    // in the depth buffer goes with it: the shut leaves hide whatever's
+    // behind them as any wall does.)
+    const portal = this.portal;
+    const through = portal.active && portal.open !== false;
+    portal.drawn = through;
+    portal.depthMesh.visible = through;
+    if (through) {
       r.render(this.scenePortal, camera);
       r.clearDepth();
-    }
+    } else if (portal.active && this.next) this.sendUnseen(this.next);
     r.render(this.sceneMain, camera);
     this.splash.render(r);
     this.warp.render(r);
+  }
+
+  // A world that isn't to be seen this frame (behind a shut door), its
+  // scenery still streaming in: what's changed of its instances put on the
+  // GPU as it comes, drawing nothing - every one of its materials hidden
+  // for a pass of the renderer, which still brings each object's buffers
+  // up to date (three.js does that before it looks at the material) - so
+  // the frame its door opens has none of it to send at once.
+  sendUnseen(world) {
+    const mats = world.allMaterials;
+    for (const m of mats) m.visible = false;
+    this.portal.stencilMesh.visible = false;
+    try {
+      this.renderer.render(this.scenePortal, this.cam.camera);
+    } finally {
+      for (const m of mats) m.visible = true;
+      this.portal.stencilMesh.visible = true;
+    }
   }
 
   // How much of this frame the work ahead may have (ms): plenty while the

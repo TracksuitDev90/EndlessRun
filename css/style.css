@@ -1131,6 +1131,17 @@ body:not(.touch) .touch-only {
   opacity: 1;
   visibility: visible;
 }
+/* behind the crash card (and the companions opened from it), the run's
+   score and buttons step back: the card says all they would, and on a
+   short screen it would otherwise sit half over them */
+#ui[data-card='crash'] #scorebox,
+#ui[data-card='crash'] #hud,
+#ui[data-card='palmenu'] #scorebox,
+#ui[data-card='palmenu'] #hud {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+}
 .score-row {
   display: flex;
   align-items: center;
@@ -1440,6 +1451,11 @@ body:not(.touch) .touch-only {
 }
 #hint.ok .hint-icon {
   background: #8fd36a;
+}
+/* (paused, the lesson waits out of sight: half of it showing under the
+   pause card reads as something left on screen) */
+#ui[data-card='pause'] #hint {
+  visibility: hidden;
 }
 #hint.ok .hint-icon span {
   animation: none;
@@ -2154,6 +2170,21 @@ body.touch .pw-key {
   .crash-main h2 {
     font-size: 26px;
   }
+  /* (a new best's ribbon beside the "Oof.", not under it: the left column's
+     the taller, and on the shortest phones it's a line too many) */
+  #crash.is-new-best .crash-main {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: 12px;
+  }
+  #crash.is-new-best .crash-main > :not(h2, .ribbon) {
+    grid-column: 1 / -1;
+  }
+  #crash.is-new-best .crash-main .ribbon {
+    margin: 0;
+  }
   .crash-actions .sub {
     margin: 0 0 2px;
   }
@@ -2688,13 +2719,29 @@ body.touch .pw-key {
   }
   .pals {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
+    row-gap: 10px;
     width: auto;
+    max-width: 100%;
     container-type: normal;
   }
   .pals-label {
     display: inline;
+  }
+  /* (four or more badges in a row: each just its name, so the row stays
+     within the right-hand column - a narrower window wraps it) */
+  .pals.many .pal-title {
+    display: none;
+  }
+  /* The wordmark above the runner, and the way to start below them - not
+     the middle of the screen: the runner stands left of it (a little over
+     a third of the way across), with the cards to their right, and a
+     wordmark in the middle would sit half over the cards. */
+  .title-top,
+  .title-bottom {
+    margin-right: 28vw;
   }
   .title-bottom {
     margin-top: auto;
@@ -2717,9 +2764,11 @@ body.touch .pw-key {
   .title-top {
     --L: clamp(20px, min(4vw, 7.2 * var(--vh)), 40px);
     align-items: center;
+    margin-right: 0;
   }
   .title-bottom {
     align-items: flex-start;
+    margin-right: 0;
   }
   .howto {
     font-size: 14px;
