@@ -1927,9 +1927,16 @@ export default {
     },
   ],
 
+  // Every prop's reach from where it's put, noted as it's built, so the
+  // scenery can be kept off the road (see offRoad). A world built by the
+  // worker (world/build-worker.js) hands each of its props here as it's
+  // taken in, since what the worker noted stays in the worker.
+  adopt(name, geo) {
+    REACH[name] = reachOf(geo);
+  },
+
   *build(b0) {
-    // (every prop's reach from where it's put, noted as it's built, so the
-    // scenery can be kept off the road: see offRoad)
+    // (noting each prop's reach, as adopt does)
     const b = Object.create(b0);
     b.toon = (name, geo, o) => {
       REACH[name] = reachOf(geo);

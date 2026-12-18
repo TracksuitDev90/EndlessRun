@@ -1438,12 +1438,28 @@ chimes. The crash card tallies the run against your best. Tunables live in
 | Companion ability | tap its round button, bottom right | 1 / 2 / 3 | its button |
 
 Swipes fire the moment your finger has travelled far enough — you don't have
-to lift it — which is what makes the controls feel instant. That holds
-wherever a swipe starts, the ability buttons included (and the gaps between
-them, and a button that's still recharging): a touch on a button is only
-its ability if it's a tap — lifted again inside the same button without
-having travelled — so one touch is never both a move and an ability. A jump pressed just
-before landing is buffered. In the Red Drift the jump is a boost, which you
+to lift it — which is what makes the controls feel instant. And one touch
+can carry on into the next move: having fired, a finger that turns and
+travels a little further in a new direction (left then up, across and back)
+fires that too, without lifting, so quick combinations are as quick as the
+finger. Every point the touch screen reports between frames is read (the
+browser's coalesced and raw pointer events), so a fast flick is seen where
+it really turned, not where the frame happened to sample it, and a swipe
+lifted before it reached the distance still counts if it was quick and far
+enough to be meant (a flick). That holds wherever a swipe starts, the ability
+buttons included (and the gaps between them, and a button that's still
+recharging): a touch on a button is only its ability if it's a tap — lifted
+again inside the same button, without having travelled, within about half a
+second — so one touch is never both a move and an ability, and a thumb
+resting on a button or sliding off it fires nothing. A jump pressed just
+before landing is buffered. (`tools/input/check.js` plays seventeen cases of
+this - rapid chains, flicks, coalesced events, resting thumbs - against
+`src/core/input.js`; `tools/input/framerate.js` plays one run at 30, 60,
+120 and 144 fps and with frames dropped - every other one, a 100 ms hitch
+every second or so, jitter - and the jump rises 1.60 m and lands 0.64 s
+later in every one of them, a dodge and a slide take the same time to
+within a frame, and the first collision comes within 0.2 m of the same
+place.) In the Red Drift the jump is a boost, which you
 can fire a second time while it hangs, and down in the air drives you down
 (see [Low gravity](#low-gravity-the-red-drift)).
 
@@ -1471,10 +1487,22 @@ tapped, scrolled, tabbed to or read out, so a tap or a scroll in the menu
 never picks a runner or starts a run, and closing it hands back the screen
 under it as it was. A card taller than the screen scrolls inside itself:
 the companion menu keeps its title, bank and close button pinned while its
-list scrolls; the crash card, on a short wide screen, puts the tally on
-the left and the buttons on the right. In a run, the ability buttons sit
+list scrolls; the crash card, on a short wide screen, puts the tally and
+the exchange on the left and the companion's next level and the buttons on
+the right (a new best's ribbon beside the "Oof.", not under it), so nothing
+on it needs scrolling even on the smallest phone held sideways. Behind the
+crash card the run's score and buttons step back (the card says all they
+would, and on a short screen it would otherwise sit half over them), and a
+first-run lesson waits out of sight behind the pause card. On a wide
+screen (a tablet on its side, a desktop) the wordmark and the start sit
+over the runner, who stands a little over a third of the way across, and
+the cards and companions in a column to their right; the companions'
+badges drop their titles there to fit the column, and wrap to a second
+row in a narrow one. In a run, the ability buttons sit
 in a row in the bottom corner (in a column up the right-hand edge, over the
-roadside, with the phone on its side).
+roadside, with the phone on its side). Every button sinks onto its shadow
+when pressed, on an iPhone too (Safari shows `:active` only where a touch
+listener is).
 
 **Hits:** clipping something from the side, or tripping over a low obstacle /
 bumping a high one, makes you *stumble* (ink creeps in from the screen edges
@@ -1735,6 +1763,8 @@ Append to the URL:
 | `?fps=30` | cap the frame rate (resolution still adapts) |
 | `?manual` | no render loop; drive frames with `__step(frames, dt)` from the console (used for automated tests); everyone and every world is loaded up front |
 | `?manual&lazy` | the same, but the worlds are prepared as they are in play (a world ahead, between frames) |
+| `?perf` | the frame-time diagnostic (`src/core/perfmon.js`): every frame timed in its parts (simulation, work ahead, drawing), every hitch noted with its world, distance, what happened in it (a shader compiled, something put on the GPU, a doorway crossed, the resolution changed, a world finished at once) and its likely cause; per world, the frame-time spread, late frames and hitches a minute. Tap the panel for the table; **save** downloads the report (JSON), **copy** puts it on the clipboard, `__perf.report()` returns it |
+| `?mainbuild` | build the worlds on the main thread, not in the worker (see [Loading](#loading)) |
 
 ## How it holds 60 fps
 
@@ -1821,6 +1851,31 @@ Append to the URL:
   under the loading screen, every other a step at a time between frames
   well ahead of its doorway (see [Loading](#loading)); no allocations in
   the hot loop.
+- **Worlds built off the main thread.** A world's scenery - every prop's
+  geometry, put together from primitives, coloured, given its outline
+  normals and indexed - is built in a worker (`src/world/build-worker.js`)
+  while the frames carry on; what comes back is the batches' buffers
+  (handed over, not copied) and the order to make them in, which the main
+  thread turns into its instanced batches a prop a step. That was the
+  costliest work ahead: 55-400 ms of building and indexing a world (Candy
+  World's 88 batches the most), done in slices of a few milliseconds but
+  still adding up to dozens of long frames over a run on a phone. Now the
+  main thread spends 2-9 ms taking a world in. A world the worker can't
+  build (no module workers in the browser, or one that fails) is built on
+  the main thread as before, and so is one needed at once.
+  `tools/world/builds.js` checks the worker builds every world and door to
+  the bit what the main thread does, and that every prop lands where it
+  did.
+- **Nothing drawn behind a shut door.** The next world is drawn through its
+  doorway only once the door's leaves have begun to open: from 240 m out,
+  where the portal comes on, to about 97 m, where the leaves start to
+  swing, it would be a whole second world - every draw call and vertex of it
+  - for nothing on screen. Its buffers are still sent to the GPU through
+  that run-up (drawn with every material hidden, which uploads and draws
+  nothing), so the moment the leaves part it's all there.
+  `node tools/perf/bench.js portal` draws every doorway's run-up both ways,
+  at the first lap's look and deep in the dream, and compares the pictures
+  pixel for pixel.
 - **Gems are cheap too.** All of a world's stones share one geometry —
   every kind is in it, its triangles marked with their kind — and each kind
   present draws its own range of it, instanced; plus its ink, its halos and
@@ -1914,8 +1969,9 @@ Everything else comes behind it.
   compiled and drawn once out of sight (`Game.prepareStart`).
 - **Every other world is prepared ahead, between frames** (`game/prep.js`, a
   scheduler of small steps, a few milliseconds a frame): its module fetched,
-  its batches built and indexed one at a time, the door into it built into
-  the shared doors, every shader program it needs compiled (a frame to
+  its batches built and indexed in the worker (`world/builds.js`; the job
+  waits on it without holding a frame up) and made into batches here one at
+  a time, the door into it built the same way into the shared doors, every shader program it needs compiled (a frame to
   itself for each new one, waited for where the browser compiles off the
   main thread), then each batch drawn once into a pixel the frame's clear
   wipes, which puts its buffers on the GPU. While the title screen or the
@@ -1960,7 +2016,8 @@ The doorway effect renders in two passes while a door is in view: the doorway
 shape writes a stencil mask and the *next* world draws only inside it; then the
 current world draws normally with the doorway "plugged" in the depth buffer,
 so the old world continues around the door frame while the new one shows
-through it.
+through it. While the door's leaves are still shut, the first pass is left out
+(see [How it holds 60 fps](#how-it-holds-60-fps)).
 
 ## The runners
 
@@ -4258,10 +4315,13 @@ src/config.js                 every gameplay / feel / camera tunable
 src/main.js                   boot, render loop, adaptive resolution, input wiring
 src/core/                     input (swipes + keys), ambient audio, seeded RNG, frame
                               pacing, adaptive resolution, the service worker's
-                              registration (offline.js)
+                              registration (offline.js), the ?perf diagnostic
+                              (perfmon.js)
 src/game/prep.js              the work done ahead of time, a step at a time between
                               frames: worlds built, compiled and put on the GPU, the
                               rest of the cast let in (see Loading)
+src/world/builds.js,          the worker that builds worlds off the main thread,
+  build-worker.js             and the main thread's end of it
 src/render/                   shaders (the Blue Hour's sea, waves, wind and lighthouse in coast.js, Candy World's in candy.js), geometry kit, instanced batches, textures, particles, the figures' shadows
 src/world/                    world runtime + one file per world (art, lighting, lap
                               variations, layout, obstacles, gem, doorway); whimsy.js holds
@@ -4380,6 +4440,18 @@ tools/runner/knot.html        Knotling turned round, rolling, jumping, sliding,
 tools/companion/audit.js      plays the game unseen, checking the companion
                               never touches an obstacle (and that one who
                               flies keeps out of your way)
+tools/perf/bench.js           the performance bench, headless: every world's
+                              steady state, every doorway's run-up, a long run
+                              through all thirteen (every frame's main-thread
+                              time, every spike and what caused it), a soak for
+                              leaks, and the shut-door pixel check
+tools/world/builds.js         checks the worker builds every world and door
+                              exactly as the main thread does
+tools/input/check.js          the swipe and ability-button cases, played
+                              against src/core/input.js
+tools/input/framerate.js      the same run at 30/60/120/144 fps and with frames
+                              dropped: the jump's height and airtime, a dodge,
+                              a slide and where a collision lands must match
 tools/characters/             the reference sheets and the cut-out of the
                               title screen's cards -> assets/characters/;
                               faces.js renders the companions' portraits

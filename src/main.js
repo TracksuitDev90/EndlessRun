@@ -21,12 +21,16 @@ import { keepOffline } from './core/offline.js';
 // 0 = off), ?seed=<n>, ?dpr=<n>, ?fps=<n> (lock the frame rate, e.g. 30), ?god,
 // ?runner=<id> (who runs: wayfarer, explorer, elder, bunny, skater, samurai,
 // fisher, specter), ?companion=<id>
-// (who runs with you: fox, dragon, or none)
+// (who runs with you: fox, dragon, or none), ?perf (the frame-time
+// diagnostic: every hitch, its world and its likely cause - see
+// core/perfmon.js), ?mainbuild (worlds built on the main thread, not in
+// the worker: see world/builds.js)
 function parseParams() {
   const q = new URLSearchParams(location.search);
   const num = (k) => (q.has(k) && q.get(k) !== '' ? Number(q.get(k)) : undefined);
   return {
     debug: q.has('debug'),
+    perf: q.has('perf'),
     world: q.get('world') || undefined,
     visit: num('visit'),
     dream: num('dream'),
@@ -486,10 +490,13 @@ async function boot() {
 
   // --- main loop ----------------------------------------------------------------
   const stats = params.debug ? makeStats() : null;
+  // (?perf: loaded only when asked for)
+  const perf = params.perf ? new (await import('./core/perfmon.js')).PerfMonitor({ game, renderer, pacer, quality, gpu }) : null;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = pacer.tick(now);
     if (dt === 0) return;
+    perf?.begin(now);
     if (resizePending) resize();
     // Paused, the game's clock is stopped and nothing in the picture moves:
     // the frame on screen is the frame this would draw. So it isn't drawn -
@@ -505,9 +512,11 @@ async function boot() {
     const t0 = performance.now();
     game.frameStep = pacer.nominal;
     game.update(dt);
+    const t1 = performance.now();
     renderer.info.reset();
     game.render();
     const js = performance.now() - t0;
+    perf?.end(t1 - t0, js - (t1 - t0));
     // (a splash is a second and a half of an extra pass: not a reason to
     // lower the resolution for good; nor is someone arriving behind the
     // title screen)

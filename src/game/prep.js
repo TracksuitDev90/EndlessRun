@@ -11,17 +11,23 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 //                           asking the GPU to compile something, so it gets
 //                           the rest of the frame to do it in);
 //   waitFor(promise)      - park the job until the promise settles (a
-//                           download); the others carry on meanwhile; the
-//                           job is resumed with its value, or the error is
-//                           thrown into it.
+//                           download, a world built by the worker); the
+//                           others carry on meanwhile; the job is resumed
+//                           with its value, or the error is thrown into it.
+//                           (A soft wait is one finish() won't sit out: it
+//                           throws HURRY into the job instead.)
 // Jobs run highest priority first, and in the order they were asked for.
 // finish(key) runs one to its end there and then - the safety net when
 // something is needed before its turn came (see Game.needWorld).
 
 export const NEXT_FRAME = Symbol('next frame');
 
-export function waitFor(promise) {
-  const w = { wait: true, settled: false, value: undefined, error: null };
+// (soft: the job can do without it - finish() won't wait, but throws
+// HURRY into the job, which carries on some other way: see Game.worldSteps)
+export const HURRY = new Error('hurry');
+
+export function waitFor(promise, soft = false) {
+  const w = { wait: true, soft, settled: false, value: undefined, error: null };
   promise.then(
     (v) => {
       w.settled = true;
@@ -110,6 +116,7 @@ export class Preparer {
     if (!job) return true;
     job.ctx.now = true;
     while (!job.finished) {
+      if (job.wait && !job.wait.settled && job.wait.soft) job.wait = { wait: true, settled: true, error: HURRY };
       if (job.wait && !job.wait.settled) return false;
       this.step(job);
     }

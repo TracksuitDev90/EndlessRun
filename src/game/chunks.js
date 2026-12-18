@@ -2,6 +2,10 @@ import { CONFIG } from '../config.js';
 import { RNG, hashSeed } from '../core/rng.js';
 import { rgb } from '../render/geo.js';
 
+// How far before the middle of its doorway a door's leaves are hung (m):
+// Game.leavesOpen works out from it when they start to swing.
+export const LEAF_SET = 0.28;
+
 // Streams scenery in fixed-length chunks ahead of the runner and recycles
 // them behind. Each world definition decides what a chunk contains.
 
@@ -122,7 +126,7 @@ export class ChunkStreamer {
     const g = to.def.gate;
     const id = `${to.id}.`;
     const quadD = doorD + g.depth / 2;
-    const leafD = quadD - 0.28;
+    const leafD = quadD - LEAF_SET;
     const tint = rgb(to.def.doorColor);
     owner.gate = true;
     doors.put(owner, id + 'gateFrame', 0, 0, doorD);

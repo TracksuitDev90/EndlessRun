@@ -51,6 +51,9 @@ INDEX = os.path.join(ROOT, 'index.html')
 ENTRY = 'src/main.js'
 # the world every run starts in (world/index.js: WORLD_ORDER[0])
 FIRST_WORLD = 'src/world/village.js'
+# scripts started as workers (new Worker): versioned like the models, by
+# the table, since nothing imports them
+WORKERS = ['src/world/build-worker.js']
 START = '<!-- release:start (written by tools/preload.py) -->'
 END = '<!-- release:end -->'
 
@@ -171,6 +174,9 @@ def release_block(indent):
             if re.search(r'\.(json|bin|gz|webp|png|jpg)$', f):
                 files[p] = version(p)
     files['css/style.css'] = version('css/style.css')
+    # (a worker's script isn't imported by anything: versioned in the table)
+    for w in WORKERS:
+        files[w] = version(w)
     lines = [
         START,
         '<script type="importmap">',

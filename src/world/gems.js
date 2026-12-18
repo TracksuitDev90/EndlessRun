@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { P, part } from '../render/geo.js';
+import { P, part, merge } from '../render/geo.js';
 
 // The gem kit. Every world has its own collectible stone (def.gem, built by
 // WorldBuilder.gems and laid by game/gems.js): its own colour, chosen to stand
@@ -764,4 +764,26 @@ function clip(faces, n, d) {
   for (const p of cut) if (!cap.some((q) => dot(sub(p, q), sub(p, q)) < 1e-12)) cap.push(p);
   if (cap.length >= 3) out.push({ n, pts: around3(cap, n) });
   return out;
+}
+
+// A world's whole set of stones as one geometry (see WorldBuilder.gems): every
+// kind it has - its everyday stones, then its crown - cut and merged, each
+// kind's triangles marked with its index in uv.x, scaled to size. A step for
+// each kind (yields null), then the geometry (the last value it yields): cut
+// and faceted, a world's set is one of the longest things it builds. (The
+// same here as in the worker that builds worlds off the main thread.)
+export function* gemGeometry(spec, size) {
+  const kinds = [...spec.stones, spec.crown];
+  const cut = [];
+  for (const [i, kind] of kinds.entries()) {
+    const g = merge(kind.parts());
+    const uv = g.attributes.uv.array;
+    for (let j = 0; j < uv.length; j += 2) {
+      uv[j] = i;
+      uv[j + 1] = 0;
+    }
+    cut.push(g);
+    yield null;
+  }
+  yield merge(cut).scale(size, size, size);
 }

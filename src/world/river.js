@@ -256,7 +256,10 @@ function onRoad(P) {
 
 // (n: how many places it crosses, spread evenly along the world, give or
 // take; cut: whether one of them is a cut-back, crossing twice)
-function attempt(seg, rng, n, cut = false) {
+// (a step at a time: the river's course worked out, then each crossing
+// checked, with a yield between - an attempt can be ten or twenty
+// milliseconds of work on a phone, too much for one slice of a frame)
+function* attempt(seg, rng, n, cut = false) {
   const D0 = seg.start, D1 = seg.end;
   const cs = [];
   if (n > 0) {
@@ -281,6 +284,7 @@ function attempt(seg, rng, n, cut = false) {
     else want.push(0);
   }
   const pieces = follow(catmull(waypoints(seg, rng, cs), 0.5));
+  yield;
   // every run of pieces on the road must be one crossing, right across it
   const crossings = [];
   const onIt = pieces.map(onRoad);
@@ -319,6 +323,7 @@ function attempt(seg, rng, n, cut = false) {
     // (pair: 1 and 2, a cut-back's first crossing and its second)
     crossings.push({ d0, d1, lanes, top: RIVER_TOP, first: i, last: j, laid: false, pair: want[crossings.length] || 0 });
     i = j;
+    yield;
   }
   if (crossings.length !== want.length) return null;
   for (let k = 1; k < crossings.length; k++) {
@@ -349,7 +354,7 @@ export function* planRiverSteps(seg, seed, done) {
   let t = 0;
   for (const [n, cut, k] of TRIES) {
     for (let i = 0; i < k && !plan; i++, t++) {
-      plan = attempt(seg, new RNG(hashSeed(seed, seg.start, t, 0x7c)), n, cut);
+      plan = yield* attempt(seg, new RNG(hashSeed(seed, seg.start, t, 0x7c)), n, cut);
       yield;
     }
     if (plan) break;
