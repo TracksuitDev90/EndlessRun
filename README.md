@@ -1454,7 +1454,12 @@ second — so one touch is never both a move and an ability, and a thumb
 resting on a button or sliding off it fires nothing. A jump pressed just
 before landing is buffered. (`tools/input/check.js` plays seventeen cases of
 this - rapid chains, flicks, coalesced events, resting thumbs - against
-`src/core/input.js`.) In the Red Drift the jump is a boost, which you
+`src/core/input.js`; `tools/input/framerate.js` plays one run at 30, 60,
+120 and 144 fps and with frames dropped - every other one, a 100 ms hitch
+every second or so, jitter - and the jump rises 1.60 m and lands 0.64 s
+later in every one of them, a dodge and a slide take the same time to
+within a frame, and the first collision comes within 0.2 m of the same
+place.) In the Red Drift the jump is a boost, which you
 can fire a second time while it hangs, and down in the air drives you down
 (see [Low gravity](#low-gravity-the-red-drift)).
 
@@ -4444,6 +4449,9 @@ tools/world/builds.js         checks the worker builds every world and door
                               exactly as the main thread does
 tools/input/check.js          the swipe and ability-button cases, played
                               against src/core/input.js
+tools/input/framerate.js      the same run at 30/60/120/144 fps and with frames
+                              dropped: the jump's height and airtime, a dodge,
+                              a slide and where a collision lands must match
 tools/characters/             the reference sheets and the cut-out of the
                               title screen's cards -> assets/characters/;
                               faces.js renders the companions' portraits

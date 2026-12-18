@@ -8,12 +8,15 @@
 //
 // ?mainbuild builds every world on the main thread, as before (to compare).
 
+const TIMEOUT = 15000;
+
 export class WorldBuilds {
   constructor() {
     this.worker = null;
     this.broken = typeof Worker !== 'function' || /[?&]mainbuild\b/.test(location.search);
     this.next = 1;
-    this.waiting = new Map();
+    this.waiting = new Map(); // the build the worker's on (id -> its job)
+    this.queue = []; // the builds waiting their turn
     this.ms = 0; // the worker's time on the last build (for ?debug)
   }
 
@@ -40,6 +43,7 @@ export class WorldBuilds {
         this.ms = d.ms;
         w.done(d.ops);
       }
+      this.pump();
     };
     // (a worker that can't even load - its script missing, module workers
     // unsupported - fails every build waiting on it, and is let go)
@@ -49,8 +53,9 @@ export class WorldBuilds {
       this.broken = true;
       this.worker?.terminate();
       this.worker = null;
-      for (const w of this.waiting.values()) w.done(null);
+      for (const w of [...this.waiting.values(), ...this.queue]) w.done(null);
       this.waiting.clear();
+      this.queue.length = 0;
     };
     // the page's import map, so the worker loads the very modules the page
     // does (a worker doesn't see it)
@@ -69,13 +74,29 @@ export class WorldBuilds {
   }
 
   // The world (by id) built - or with door, the door into it - as a list
-  // of steps (a promise; null: build it on the main thread).
+  // of steps (a promise; null: build it on the main thread). The worker is
+  // given one at a time, in the order they were asked for, and one it
+  // hasn't answered TIMEOUT ms after it was given it (a worker stuck, never
+  // erring) is built on the main thread - between frames, rather than
+  // waited on until its doorway and then built there in one go.
   build(world, door = false) {
     if (!this.start()) return Promise.resolve(null);
-    const id = this.next++;
     return new Promise((done) => {
-      this.waiting.set(id, { done, what: door ? `the door into ${world}` : world });
-      this.worker.postMessage({ type: 'build', id, world, door });
+      this.queue.push({ id: this.next++, world, door, done, what: door ? `the door into ${world}` : world });
+      this.pump();
     });
+  }
+
+  pump() {
+    if (!this.worker || this.waiting.size || !this.queue.length) return;
+    const job = this.queue.shift();
+    this.waiting.set(job.id, job);
+    this.worker.postMessage({ type: 'build', id: job.id, world: job.world, door: job.door });
+    setTimeout(() => {
+      if (!this.waiting.delete(job.id)) return;
+      console.warn(`[builds] ${job.what} took too long off the main thread: built here`);
+      job.done(null);
+      this.pump();
+    }, TIMEOUT);
   }
 }

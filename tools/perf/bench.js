@@ -27,7 +27,8 @@
 //   portal  the run-up to every doorway drawn both ways while its door is
 //           shut - the world beyond drawn through it, and not - and the
 //           two pictures compared pixel for pixel (they must be the same),
-//           at the first lap's look and deep in the dream
+//           at the first lap's look and deep in the dream; with what each
+//           way costs (draw calls, triangles, ms)
 //
 // URL points it at another server (default http://127.0.0.1:8000/); VIEW
 // sets the viewport (default 360x640, a phone's CSS pixels, at dpr 1).
@@ -238,23 +239,36 @@ async function portal() {
         g.state = 'running';
         g.speed = g.speedAt(g.runTime);
         let frames = 0, shut = 0, worst = 0, diffs = 0;
+        // (and what each way costs: draw calls, triangles, ms to draw and
+        // wait for; the second of two draws of the same frame, so neither
+        // pays for the other's uploads)
+        const cost = { with: { calls: 0, tris: 0, ms: 0 }, without: { calls: 0, tris: 0, ms: 0 } };
+        const draw = (open, into, c) => {
+          g.portal.open = open;
+          g.render();
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, into);
+          g.renderer.info.reset();
+          const t = performance.now();
+          g.render();
+          gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, into);
+          c.ms += performance.now() - t;
+          c.calls += g.renderer.info.render.calls;
+          c.tris += g.renderer.info.render.triangles;
+        };
         while (g.dist < seg.end && frames < 2000) {
           g.update(1 / 60);
           frames++;
           if (!g.portal.active || g.portal.open || frames % 6) continue;
           shut++;
-          g.portal.open = true;
-          g.render();
-          gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a);
-          g.portal.open = false;
-          g.render();
-          gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, b);
+          draw(true, a, cost.with);
+          draw(false, b, cost.without);
           let n = 0;
           for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
           if (n) diffs++;
           worst = Math.max(worst, n);
         }
-        return { door: seg.end, shutFramesCompared: shut, framesDiffering: diffs, worstBytes: worst };
+        const per = (c) => ({ calls: Math.round(c.calls / shut), ktris: Math.round(c.tris / shut / 1000), ms: +(c.ms / shut).toFixed(1) });
+        return { door: seg.end, shutFramesCompared: shut, framesDiffering: diffs, worstBytes: worst, drawnThrough: per(cost.with), notDrawn: per(cost.without) };
       }, id);
       out[`${id}@dream${dream}`] = r;
       console.log(`${id.padEnd(13)} dream ${String(dream).padEnd(3)}`, JSON.stringify(r));
