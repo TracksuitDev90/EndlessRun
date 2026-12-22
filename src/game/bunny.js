@@ -8,6 +8,9 @@ import { Dust } from './dust.js';
 import { Props, KINDS } from './props.js';
 import { Seeds } from './seeds.js';
 
+// how many layers his fur is grown in (see buildFur in player.js)
+const FUR_LAYERS = 2;
+
 // The bunny: Bramble, a short, bipedal rabbit in a yellow bucket hat and
 // round glasses, an olive satchel on his hip - the smallest of the runners
 // by far, and the one who jumps highest (sculpted in tools/runner/bunny.py).
@@ -38,14 +41,14 @@ import { Seeds } from './seeds.js';
 // Palette slots: 1-15 are the garment ids baked into the mesh, the rest are
 // colours the character shader draws his details with (see CHAR_DETAIL).
 export const COL = {
-  1: '#8f5236', // face fur (warm brown)
-  2: '#8f5236', // ears (outside)
+  1: '#a4664a', // face fur (warm brown)
+  2: '#a4664a', // ears (outside)
   3: '#f3d5b1', // shirt (cream)
   4: '#d6602e', // trousers (rust)
   5: '#5a3424', // suspenders
-  6: '#8f5236', // arms, shins
+  6: '#a4664a', // arms, shins
   7: '#ecbf96', // feet (tan)
-  8: '#8f5236', // paws
+  8: '#a4664a', // paws
   9: '#77733f', // satchel (olive)
   10: '#f6b43c', // hat (yellow)
   11: '#f2dcc0', // tail (cream)
@@ -53,9 +56,9 @@ export const COL = {
   13: '#fbf4e6', // buck teeth
   14: '#c8862f', // brass
   15: '#e2786a', // nose (pink)
-  16: '#6a3a22', // fur, deep
-  17: '#ad7350', // fur, light
-  18: '#efc9a2', // cream muzzle
+  16: '#784630', // fur, deep
+  17: '#c08a68', // fur, light
+  18: '#f1cfac', // cream muzzle
   19: '#f2968a', // inside the ears (pink)
   20: '#cfa47c', // shirt lines, buttons
   21: '#a9431f', // rust, deep
@@ -353,10 +356,12 @@ export class Bunny extends Player {
 
   // --- the look ---------------------------------------------------------------------
   buildLook() {
-    const mats = makeCharacterMaterials(this.u, palette(COL), [], 0.0078, null, { style: 'bunny' });
+    this.furWind = new THREE.Vector4(0, -0.35, 0.3, 1);
+    const mats = makeCharacterMaterials(this.u, palette(COL), [], 0.0078, null, { style: 'bunny', shell: this.furWind });
     this.mat = mats.mat;
     this.inkMat = mats.ink;
     this.buildBody();
+    this.buildFur(mats.shell, FUR_LAYERS);
     this.buildWhiskers();
     this.props = new Props(this.u);
     this.props.attach(this.root);

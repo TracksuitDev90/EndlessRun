@@ -15,27 +15,27 @@ import { setColliders } from './kit.js';
 // Palette slots: 1-12 are the garment ids baked into the mesh, the rest are
 // colours the character shader draws details with.
 export const COL = {
-  1: '#cc8a6c', // face (skin)
-  2: '#563427', // hair
-  3: '#e9b374', // puffer
-  4: '#8e7c80', // tee
-  5: '#695863', // shorts
-  6: '#cc8a6c', // legs (skin)
-  7: '#b5835a', // boots
-  8: '#cc8a6c', // hands (skin)
-  9: '#f59a3e', // hood and collar
-  10: '#f7a043', // cape at the collar...
+  1: '#cf8c68', // face (skin)
+  2: '#5c3d33', // hair
+  3: '#f0c57c', // puffer
+  4: '#6d6064', // tee
+  5: '#63585f', // shorts
+  6: '#cf8c68', // legs (skin)
+  7: '#b58e60', // boots
+  8: '#cf8c68', // hands (skin)
+  9: '#f07f22', // hood and collar
+  10: '#f2852a', // cape at the collar...
   11: '#8a5d3b', // pouch
-  12: '#e0b54c', // brass
-  13: '#c48a54', // quilting seams
-  14: '#d19a5c', // ribbed cuffs
-  15: '#4f372e', // socks
-  16: '#8b5f45', // boot toe cap, heel, collar
-  17: '#6b3f2e', // outsole
-  18: '#d6b48c', // midsole
+  12: '#4a4146', // the clasp's beads, the pouch's snap
+  13: '#c8944e', // quilting seams
+  14: '#dcae66', // ribbed cuffs
+  15: '#4d3c40', // socks
+  16: '#94704c', // boot toe cap, heel, collar
+  17: '#6d4a54', // outsole
+  18: '#8d6670', // midsole
   19: '#2f1f18', // laces
-  20: '#d4521a', // ...deepening to this at the hem
-  21: '#b8501e', // lining
+  20: '#e0591a', // ...deepening to this at the hem
+  21: '#b84c1a', // lining
   22: '#f6efe8', // eye whites
   23: '#6a3a1e', // irises (warm brown)
   24: '#24140e', // lash line, brows, pupils
@@ -44,7 +44,7 @@ export const COL = {
   27: '#6e4628', // pouch flap
   28: '#56474f', // shorts hem fold
   29: '#8a6040', // zip
-  30: '#7d5039', // hair highlight
+  30: '#87604e', // hair highlight
 };
 
 // The cape. cols x rows particles; u runs across (0 at the left front edge,

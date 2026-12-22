@@ -2,7 +2,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { CONFIG } from '../config.js';
 import { makeEnvUniforms } from '../render/shaders.js';
 import { TAU, damp, clamp, smooth, Spring } from './rig.js';
-import { bodyGeometry } from './kit.js';
+import { bodyGeometry, furGeometry } from './kit.js';
 import { boostStep } from './drift.js';
 import { CastShadow } from '../render/caster.js';
 import { Hands } from './hands.js';
@@ -341,8 +341,22 @@ export class Player {
     this.inkMesh.bind(this.skeleton, this.mesh.bindMatrix);
     this.boneInv = {};
     this.bones.forEach((b, i) => (this.boneInv[b.name] = this.skeleton.boneInverses[i]));
+    // how the loose cloth on them swings and ripples (see clothSim)
+    this.clothU = this.mat.uniforms.uSway.value;
     // a bone's skinning matrix (current pose * inverse bind), in root space
     this.boneM = (bone) => _m.multiplyMatrices(this.b[bone].matrixWorld, this.boneInv[bone]);
+  }
+
+  // Their coat of fur: the body grown over with a few layers of it (see
+  // furGeometry in kit.js), drawn in one call. mat: makeCharacterMaterials'
+  // shell material, made with this.furWind.
+  buildFur(mat, layers) {
+    this.furMat = mat;
+    this.furMesh = new THREE.SkinnedMesh(furGeometry(this.mesh.geometry, layers), mat);
+    this.furMesh.frustumCulled = false;
+    this.furMesh.renderOrder = -19.5;
+    this.root.add(this.furMesh);
+    this.furMesh.bind(this.skeleton, this.mesh.bindMatrix);
   }
 
   // Their shadow: the shape of them as they are this frame, thrown along the
@@ -380,6 +394,7 @@ export class Player {
     this.headPos = new THREE.Vector3();
     this.headVel = new THREE.Vector3();
     this.headAcc = new THREE.Vector3();
+    this.clothS = { x: new Spring(), y: new Spring(), z: new Spring() };
   }
 
   resetSim() {
@@ -387,6 +402,7 @@ export class Player {
     this.frameAcc.set(0, 0, 0);
     this.headVel.set(0, 0, 0);
     this.headAcc.set(0, 0, 0);
+    for (const k in this.clothS) this.clothS[k].x = this.clothS[k].v = 0;
     this.simReady = false;
   }
 
@@ -1819,6 +1835,7 @@ export class Player {
     const steps = Math.min(8, Math.max(1, Math.ceil(dt * 120 - 0.1)));
 
     this.hairSim(dt, airSpeed);
+    this.clothSim(dt, airSpeed);
     this.simulate(dt, steps, sp, airSpeed);
     this.simReady = true;
   }
@@ -1841,6 +1858,30 @@ export class Player {
       if (n > k[side] || !(n >= k[side] - 1)) k[side] = n;
     }
     return out;
+  }
+
+  // The cloth that hangs loose on them - a tee's hem, a jacket's skirts, a
+  // trouser leg - and any fur they have. It lags behind their own starts and
+  // landings and bounces on every stride, streams back in the air and ripples
+  // in it: one swing and one wave for the whole outfit, which the vertex
+  // shader hands to each vertex by how loosely it hangs (uSway; see
+  // bake_shade in tools/runner/build.py), so however much cloth they wear it
+  // costs three springs.
+  clothSim(dt, airSpeed) {
+    const A = this.headAcc, B = this.breeze, S = this.clothS;
+    const wind = clamp(airSpeed / 25, 0, 1);
+    _v.set(
+      clamp(-A.x * 0.0011 + B.x * 0.003, -0.032, 0.032),
+      clamp(-A.y * 0.0007, -0.012, 0.03),
+      clamp(-A.z * 0.0006 + 0.02 * wind + B.z * 0.002, -0.02, 0.034),
+    );
+    _v.set(S.x.step(_v.x, 2.3, 0.3, dt), S.y.step(_v.y, 3.4, 0.32, dt), S.z.step(_v.z, 2.6, 0.35, dt));
+    _v.applyQuaternion(this.root.quaternion);
+    this.clothU[0].set(_v.x, _v.y, _v.z, 0);
+    // (fur is combed the same way, and lies down under its own weight)
+    if (this.furMesh) this.furWind.set(_v.x * 14, _v.y * 10 - 0.35, _v.z * 14, 1);
+    this.clothU[1].x = 0.0011 + 0.0024 * wind;
+    this.clothU[1].y = (this.clothU[1].y + dt * (4.5 + 13 * wind)) % (TAU * 100);
   }
 
   // Locks of hair: each swings toward the push of the air streaming back over

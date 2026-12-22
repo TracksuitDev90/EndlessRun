@@ -462,10 +462,10 @@ def mane_tufts():
     while s < 1.9:
         r = float(trunk_r(max(s, -0.02))) * SQUASH[1]
         h = float(mane_h(s))
-        step = 0.024 + 0.014 * min(1.0, max(0.0, s) / 1.5)
+        step = 0.03 + 0.012 * min(1.0, max(0.0, s) / 1.5)
         # how far round her sides the mane falls (radians from her back)
         fall = float(np.interp(s, [-0.12, 0.0, 0.25, 0.45, 0.8, 1.9], [0.5, 0.95, 0.85, 0.5, 0.3, 0.12]))
-        n = max(1, int(round(fall / 0.22)) * 2 + 1)
+        n = max(1, int(round(fall / 0.27)) * 2 + 1)
         for c in range(n):
             a = (c / (n - 1) - 0.5) * 2 * fall if n > 1 else 0.0
             a += rng.uniform(-0.06, 0.06)
@@ -475,8 +475,9 @@ def mane_tufts():
             lie = V(math.sin(a) * 0.35, math.cos(a) * 0.3 * (1 - abs(a)) - 0.12 * abs(a), 1.0)
             lie /= np.linalg.norm(lie)
             L = h * (1.0 - 0.3 * abs(a) / max(fall, 0.3)) * rng.uniform(0.85, 1.15)
-            tip = base + lie * L * 1.25 + out * L * 0.35
-            tufts.append((tuft(base, tip, max(0.01, L * 0.3)), s))
+            # (every other row standing further off her: a ragged outline)
+            tip = base + lie * L * 1.4 + out * L * rng.uniform(0.32, 0.62)
+            tufts.append((tuft(base, tip, max(0.01, L * 0.31)), s))
         s += step
     # the forelock between the antlers: dark spikes standing up and swept
     # forward
@@ -488,7 +489,6 @@ def mane_tufts():
         b = hd(x * 1.6, 0.075 - abs(x), z + 0.07)
         tufts.append((tuft(a, b, hr(0.016)), -0.2))
     return tufts
-    return tufts
 
 
 def g_mane():
@@ -499,7 +499,7 @@ def g_mane():
     def field(p):
         d = np.full(len(p), 1.0)
         for t, _ in tufts:
-            d = smin(d, t(p), 0.012)
+            d = smin(d, t(p), 0.007)
         return d
 
     owners = [(t, head_w if s < -0.15 else sw) for t, s in tufts]
@@ -516,7 +516,7 @@ def g_mane():
 
     lo = (-0.17, Y0 - 0.05, -0.2)
     hi = (0.17, Y0 + 0.25, 2.1)
-    return Garment('mane', MAT['mane'], 0.0036, lo, hi, field, owners, 6000, tau=0.01, details=details)
+    return Garment('mane', MAT['mane'], 0.0036, lo, hi, field, owners, 6000, tau=0.01, details=details, outline=0.7)
 
 
 # --------------------------------------------------------------------------------
@@ -783,6 +783,8 @@ def build():
     t0 = time.time()
     build_rig()
     garments = [g_body(), g_mane(), g_jaw(), g_antlers(), g_frills(), g_whiskers(), g_claws(), g_fan()]
+    mane = garments[1]
+    mane.fur = lambda p, n, own: mane.details(p, n, own)[:, 3]
     r5 = lambda v: [round(float(x), 5) for x in v]
     eye, look = eye_point()
     rig = dict(

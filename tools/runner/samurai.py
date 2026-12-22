@@ -40,7 +40,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(__file__))
 import build as B  # noqa: E402
-from build import V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
+from build import creases, pipes, V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
 from elder import torus_axis, union  # noqa: E402
 from skater import MeshGarment  # noqa: E402  (and its meshing of them, patched into build)
 
@@ -352,17 +352,17 @@ def saya_local():
 # cheeks fringed with ruff, a broad muzzle on two whisker pads, a strong jaw
 # --------------------------------------------------------------------------------
 
-NOSE = dict(c=(0, 1.774, -0.172), r=(0.023, 0.0105, 0.012))
+NOSE = dict(c=(0, 1.7755, -0.186), r=(0.0235, 0.0112, 0.012))
 
 
 def head_prims():
     cran = ellipsoid(*CRAN)
     brow = ellipsoid((0, 1.83, -0.05), (0.09, 0.056, 0.062))
-    ridges = [ellipsoid((s * 0.043, 1.826, -0.093), (0.037, 0.015, 0.022), rot_z(s * 0.18)) for s, _ in SIDES]
+    ridges = [ellipsoid((s * 0.044, 1.8275, -0.1), (0.041, 0.0155, 0.024), rot_z(s * 0.24)) for s, _ in SIDES]
     cheeks = [ellipsoid((s * 0.073, 1.773, -0.036), (0.064, 0.052, 0.06)) for s, _ in SIDES]
-    pads = [ellipsoid((s * 0.031, 1.746, -0.13), (0.042, 0.032, 0.04)) for s, _ in SIDES]
-    bridge = round_cone((0, 1.822, -0.094), (0, 1.777, -0.158), 0.03, 0.023)
-    chin = ellipsoid((0, 1.71, -0.104), (0.036, 0.02, 0.036))
+    pads = [ellipsoid((s * 0.029, 1.7475, -0.142), (0.0385, 0.0305, 0.043)) for s, _ in SIDES]
+    bridge = round_cone((0, 1.824, -0.098), (0, 1.781, -0.17), 0.032, 0.0235)
+    chin = ellipsoid((0, 1.7085, -0.118), (0.034, 0.0215, 0.036))
     jaw = ellipsoid((0, 1.736, -0.036), (0.088, 0.05, 0.082))
     return cran, brow, ridges, cheeks, pads, bridge, chin, jaw
 
@@ -394,19 +394,25 @@ def g_head():
     rnd = np.random.default_rng(23)
     tufts = []
     for s, _ in SIDES:
-        for k, (y, z, out, dn) in enumerate([(1.8, -0.02, 0.03, 0.004), (1.778, -0.012, 0.042, -0.006), (1.755, -0.004, 0.046, -0.014), (1.732, 0.004, 0.04, -0.022), (1.71, 0.006, 0.028, -0.026)]):
-            a = V(s * (0.122 - 0.006 * abs(k - 2)), y, z)
-            o = unit(s * 1.0, 0, 0.32 + 0.08 * k)
-            b = a + o * out * 0.55 + V(0, dn * 0.45 + rnd.uniform(-0.003, 0.003), 0.004)
+        # (big, sharp locks of it, in two ranks: the first springs from his
+        # cheekbone, the one behind it from below his ear round to his nape)
+        for k, (y, z, out, dn, r0) in enumerate([(1.806, -0.022, 0.036, 0.002, 0.0165), (1.785, -0.016, 0.058, -0.008, 0.021), (1.757, -0.01, 0.074, -0.022, 0.0235), (1.728, -0.004, 0.066, -0.034, 0.022), (1.703, 0.0, 0.044, -0.04, 0.0185)]):
+            a = V(s * (0.116 - 0.006 * abs(k - 2)), y, z)
+            o = unit(s * 1.0, 0, 0.34 + 0.08 * k)
+            b = a + o * out * 0.5 + V(0, dn * 0.3 + rnd.uniform(-0.003, 0.003), 0.002)
             c = a + o * out + V(0, dn, 0.012)
-            tufts.append(stroke([a - 0.016 * o, b, c], [0.017, 0.011, 0.0035]))
+            tufts.append(stroke([a - 0.02 * o, a, b, c], [r0 * 0.9, r0, r0 * 0.68, 0.0012]))
+        for k, (th, y, out, dn, r0) in enumerate([(1.85, 1.79, 0.03, -0.022, 0.02), (2.0, 1.752, 0.044, -0.034, 0.0225), (2.45, 1.732, 0.036, -0.044, 0.0225), (2.2, 1.704, 0.04, -0.042, 0.021), (2.75, 1.692, 0.032, -0.044, 0.021)]):
+            o = V(s * math.sin(th), 0, -math.cos(th))
+            a = V(0, y, 0.016) + o * (0.1 if k < 2 else 0.092)
+            tufts.append(stroke([a - 0.02 * o, a, a + o * out * 0.55 + V(0, dn * 0.42, 0), a + o * out + V(0, dn, 0.004)], [r0 * 0.9, r0, r0 * 0.66, 0.0012]))
         # under the jaw, a fringe hanging down toward the throat
         for k in range(2):
             a = V(s * (0.04 + 0.03 * k), 1.705, -0.04 + 0.02 * k)
-            tufts.append(stroke([a + V(0, 0.012, 0), a, a + V(s * 0.006, -0.028, 0.004)], [0.016, 0.011, 0.003]))
-    for x0, dz in [(-0.03, 0.0), (0.0, -0.01), (0.032, 0.004)]:
-        a = V(x0, 1.918, 0.02 + dz)
-        tufts.append(stroke([a - V(0, 0.012, 0), a, a + V(x0 * 0.3, 0.014, 0.02)], [0.012, 0.008, 0.0025]))
+            tufts.append(stroke([a + V(0, 0.012, 0), a, a + V(s * 0.008, -0.036, 0.006)], [0.018, 0.0125, 0.0012]))
+    for x0, z0, h, back in [(-0.024, -0.02, 0.018, 0.03), (0.006, -0.032, 0.026, 0.034), (0.03, -0.01, 0.016, 0.032), (-0.008, 0.02, 0.018, 0.038), (0.022, 0.034, 0.012, 0.036)]:
+        a = V(x0, 1.9, z0)
+        tufts.append(stroke([a - V(0, 0.012, 0), a, a + V(x0 * 0.2, h * 0.7, back * 0.45), a + V(x0 * 0.5, h, back)], [0.016, 0.0145, 0.0095, 0.001]))
     # a thick, muscular neck rising out of the kimono's collar
     neck = round_cone((0, 1.5, 0.014), (0, 1.75, 0.004), 0.087, 0.076)
     nape = ellipsoid((0, 1.66, 0.04), (0.085, 0.07, 0.06))
@@ -416,10 +422,10 @@ def g_head():
         # (the eye sockets: shallow, under the brow - just enough to catch a
         # shadow; the shader draws the eyes)
         for s, _ in SIDES:
-            d = smax(d, -ellipsoid((s * 0.045, 1.8, -0.118), (0.026, 0.012, 0.02), rot_z(-s * 0.22))(p), 0.012)
+            d = smax(d, -ellipsoid((s * 0.048, 1.7985, -0.122), (0.03, 0.0135, 0.02), rot_z(-s * 0.22))(p), 0.012)
         d = smin(d, nose(p), 0.01)
         for q in tufts:
-            d = smin(d, q(p), 0.008)
+            d = smin(d, q(p), 0.006)
         d = smin(d, smin(neck(p), nape(p), 0.04), 0.035)
         return d
 
@@ -436,14 +442,28 @@ def g_head():
     def mats(p, n, own):
         return np.where(own[:, 4] > 0.5, MAT['nose'], MAT['face'])
 
-    return Garment('head', MAT['face'], 0.0021, (-0.2, 1.4, -0.19), (0.2, 1.96, 0.15), field, owners, 5800, tau=0.006, details=details, mats=mats)
+    g = Garment('head', MAT['face'], 0.0021, (-0.22, 1.4, -0.21), (0.22, 1.97, 0.17), field, owners, 5600, tau=0.006, details=details, mats=mats, outline=0.6)
+
+    def fur(p, n, own):
+        # short as velvet over his face and muzzle, longer over his crown and
+        # down his neck, longest in his ruff
+        tuft = own[:, -2 - n_tuft:-2].sum(1)
+        face = smooth(-0.045, -0.09, p[:, 2]) * smooth(0.1, 0.07, np.abs(p[:, 0]))
+        L = 0.0095 + 0.003 * smooth(1.74, 1.68, p[:, 1]) + 0.006 * tuft
+        # (none at the very points: they're drawn out of the body itself)
+        L = L * (1 - face) + 0.0022 * face
+        return L * (own[:, 4] < 0.5) * smooth(1.56, 1.62, p[:, 1] + 0.3 * np.maximum(p[:, 2], 0))
+
+    g.fur = fur
+    g.loose = lambda p, n, own: 0.35 * own[:, -2 - n_tuft:-2].sum(1) * smooth(0.12, 0.17, np.abs(p[:, 0]))
+    return g
 
 
 # --------------------------------------------------------------------------------
 # the ears: short and rounded, set wide on top of his head, a dish in front
 # --------------------------------------------------------------------------------
 
-EARS = dict(c=V(0.078, 1.912, 0.022), r=(0.036, 0.04, 0.012), tilt=0.42, turn=0.28)
+EARS = dict(c=V(0.081, 1.916, 0.02), r=(0.041, 0.045, 0.0125), tilt=0.42, turn=0.28)
 
 
 def ear_frame(s):
@@ -459,7 +479,7 @@ def g_ears():
         up, fw = R @ V(0, 1, 0), R @ V(0, 0, -1)
         ear = ellipsoid(c, EARS['r'], R)
         base = ellipsoid(c - 0.022 * up + 0.004 * fw, (0.04, 0.026, 0.022), R)
-        bowl = ellipsoid(c + 0.006 * up - 0.011 * fw, (0.026, 0.03, 0.009), R)
+        bowl = ellipsoid(c + 0.007 * up + 0.0115 * fw, (0.031, 0.035, 0.0105), R)
         parts.append((ear, base, bowl))
         w = along(lambda p, c=c, up=up: (p - c) @ up, [(-0.03, 'head'), (-0.01, 'ear' + L)])
         owners += [(ear, w), (base, w)]
@@ -485,7 +505,9 @@ def g_ears():
             out[side, 2] = q[side, 0] / EARS['r'][0]
         return out
 
-    return Garment('ears', MAT['ear'], 0.0016, (-0.15, 1.84, -0.04), (0.15, 1.97, 0.07), field, owners, 1600, tau=0.008, outline=0.7, details=details)
+    g = Garment('ears', MAT['ear'], 0.0016, (-0.16, 1.84, -0.05), (0.16, 1.985, 0.07), field, owners, 1600, tau=0.008, outline=0.6, details=details)
+    g.fur = lambda p, n, own: 0.005 * (1 - 0.8 * details(p, n, own)[:, 0])
+    return g
 
 
 # --------------------------------------------------------------------------------
@@ -613,8 +635,10 @@ def g_kimono():
         t = kimono_body(p, prims)
         az = np.arctan2(x, z)
         # loose cloth: long soft folds hanging down it, heavier lower down
-        t = t + 0.0035 * np.sin(az * 7 + y * 5) * smooth(1.5, 1.3, y)
-        t = t + 0.003 * np.sin(az * 11 - y * 9) * smooth(1.18, 1.0, y)
+        t = t + 0.0085 * creases(p, (10, 5, 10), 3, 0.46) * smooth(1.6, 1.45, y) * smooth(1.2, 1.3, y)
+        # (gathered in over the obi, and hanging in pleats under it)
+        t = t + 0.005 * pipes(az * 2.6 + 0.3 * np.sin(y * 21)) * smooth(1.36, 1.29, y) * smooth(1.2, 1.27, y)
+        t = t + (0.005 * pipes(az * 2.1 + 0.2 * np.sin(y * 13)) + 0.006 * creases(p, (12, 4, 12), 6)) * smooth(1.2, 1.08, y)
         # the V of bare chest: recessed to the chest itself
         vo = v_open(p)
         body = torso_body(p, prims) + 0.002
@@ -633,12 +657,12 @@ def g_kimono():
         t = smax(t, -neckhole(p), 0.012)
         for sl in sleeves:
             u = (p - sl['S']) @ sl['d']
-            tube = sl['tube'](p)
+            # creases round the elbow, where the wide sleeve hangs from his arm
+            tube = sl['tube'](p) + 0.011 * creases(p, (12, 9, 12), 13, 0.46, lean=0.8) * smooth(0.08, 0.2, u) * smooth(0.395, 0.36, u)
             shell = smax(tube, -(tube + KIMONO['shell']), 0.004)
             shell = smax(shell, u - KIMONO['sleeve'], 0.006)
-            # creases round the elbow, the open end rolled a little
-            shell = shell + 0.003 * np.sin(u * 48 + np.arctan2(p[:, 2], (p - sl['S']) @ sl['out']) * 2) * smooth(0.18, 0.28, u)
-            shell = smin(shell, torus_axis(sl['end'] - 0.008 * sl['d'], sl['d'], KIMONO['sleeveR'][1] - 0.002, 0.0075)(p), 0.005)
+            # (its end turned back in a broad cuff)
+            shell = smin(shell, torus_axis(sl['end'] - 0.012 * sl['d'], sl['d'], KIMONO['sleeveR'][1] - 0.002, 0.012)(p), 0.004)
             t = smin(t, shell, 0.05)
         return t
 
@@ -671,7 +695,18 @@ def g_kimono():
     def mats(p, n, own):
         return np.where((v_open(p) < -0.001) & (own[:, :n_torso].sum(1) > 0.5), MAT['fur'], MAT['kimono'])
 
-    return Garment('kimono', MAT['kimono'], 0.0042, (-0.54, KIMONO['hem'] - 0.02, -0.26), (0.54, 1.72, 0.25), field, owners, 6800, tau=0.014, details=details, mats=mats)
+    g = Garment('kimono', MAT['kimono'], 0.0042, (-0.54, KIMONO['hem'] - 0.02, -0.26), (0.54, 1.72, 0.25), field, owners, 6600, tau=0.014, details=details, mats=mats, outline=0.7)
+
+    def bare(p, own):
+        return (v_open(p) < -0.001) & (own[:, :n_torso].sum(1) > 0.5)
+
+    def loose(p, n, own):
+        d = details(p, n, own)
+        return np.where(d[:, 0] > 0.5, 0.75 * smooth(1.16, KIMONO['hem'], p[:, 1]), 0.6 * smooth(0.18, KIMONO['sleeve'], d[:, 1]))
+
+    g.fur = lambda p, n, own: 0.007 * bare(p, own) * smooth(-0.002, -0.012, v_open(p))
+    g.loose = loose
+    return g
 
 
 def skirt_weights(p):
@@ -691,8 +726,8 @@ def skirt_weights(p):
 
 OBI_TAILS = [
     # (points down from the knot, half-width) - the long end and the short one
-    dict(pts=[V(0.022, 1.214, -0.19), V(0.03, 1.08, -0.192), V(0.036, 0.94, -0.21), V(0.04, 0.8, -0.2)], hw=0.03, name='obiA'),
-    dict(pts=[V(0.0, 1.214, -0.188), V(-0.022, 1.1, -0.19), V(-0.034, 0.98, -0.206), V(-0.04, 0.88, -0.2)], hw=0.027, name='obiB'),
+    dict(pts=[V(0.026, 1.222, -0.196), V(0.056, 1.09, -0.205), V(0.082, 0.95, -0.216), V(0.1, 0.8, -0.212)], hw=0.037, name='obiA'),
+    dict(pts=[V(0.0, 1.222, -0.194), V(-0.036, 1.1, -0.202), V(-0.066, 0.97, -0.212), V(-0.088, 0.845, -0.208)], hw=0.034, name='obiB'),
 ]
 
 
@@ -701,13 +736,16 @@ def g_obi():
     prims = torso_prims()
 
     def band_fn(p):
-        ds = kimono_body(p, prims)
+        # (wound round and round, its turns creasing across one another)
+        ds = kimono_body(p, prims) + 0.0045 * creases(p, (5, 34, 5), 21, 0.5, lean=0.0)
         d = np.abs(ds - O['lift']) - O['t']
         return smax(d, np.abs(p[:, 1] - O['y']) - O['half'], 0.003)
 
     band = Prim(band_fn, (-0.28, O['y'] - 0.06, -0.24), (0.28, O['y'] + 0.06, 0.24))
-    knot = ellipsoid(O['knot'], (0.036, 0.03, 0.022), rot_z(0.3))
-    loop = ellipsoid(O['knot'] + V(-0.03, 0.008, 0.008), (0.03, 0.019, 0.016), rot_z(-0.25))
+    knot = round_box(O['knot'] + V(-0.008, 0.002, -0.006), (0.0215, 0.034, 0.016), 0.014, rot_z(0.12))
+    # (the two loops of it, folded flat either side)
+    loops = [ellipsoid(O['knot'] + V(x, y, 0.004), (0.05, 0.0235, 0.0155), rot_z(a)) for x, y, a in ((-0.052, 0.006, -0.2), (0.04, 0.002, 0.24))]
+    loop = Prim(lambda p: np.minimum(loops[0](p), loops[1](p)), np.minimum(loops[0].lo, loops[1].lo), np.maximum(loops[0].hi, loops[1].hi))
     tails = []
     for T in OBI_TAILS:
         tails.append(strip(T['pts'], T['hw'], 0.0045, lambda u: V(1, 0, 0), 0.003))
@@ -716,7 +754,13 @@ def g_obi():
         d = smin(band(p), knot(p), 0.008)
         d = smin(d, loop(p), 0.006)
         for parts in tails:
-            d = smin(d, soft_union(parts, p, 0.01), 0.008)
+            # (creased along its length, its end torn ragged)
+            d = smin(d, soft_union(parts, p, 0.01) + 0.0014 * creases(p, (46, 4, 20), 23, 0.5), 0.006)
+        for T in OBI_TAILS:
+            e = T['pts'][-1]
+            x = (p[:, 0] - e[0]) / T['hw']
+            rag = 0.016 * np.abs((x * 1.3 + 0.4) % 2 - 1) + 0.012 * x
+            d = np.where(np.abs(p[:, 0] - e[0]) < 0.07, smax(d, e[1] + 0.012 + rag - p[:, 1], 0.002), d)
         return d
 
     owners = [(band, rigid('hips')), (knot, rigid('hips')), (loop, rigid('hips'))]
@@ -732,7 +776,7 @@ def g_obi():
         down = OBI_TAILS[0]['pts'][0][1] - p[:, 1]
         return np.stack([tail, down, (p[:, 1] - O['y']) / O['half'], np.zeros(len(p))], 1)
 
-    return Garment('obi', MAT['obi'], 0.0024, (-0.28, 0.76, -0.25), (0.28, 1.3, 0.24), field, owners, 3600, tau=0.008, details=details)
+    return Garment('obi', MAT['obi'], 0.0024, (-0.28, 0.76, -0.25), (0.28, 1.3, 0.24), field, owners, 3200, tau=0.008, details=details, outline=0.65)
 
 
 # --------------------------------------------------------------------------------
@@ -775,8 +819,8 @@ def hakama_field(p, prims, ripple=True):
         if ripple:
             a = np.arctan2(p[:, 0] - s * H['leg'][3], p[:, 2])
             # puckers fanning up out of the gather, soft folds down the leg
-            d = d + 0.005 * np.sin(a * 9) * smooth(0.3, 0.33, y) * smooth(0.46, 0.34, y)
-            d = d + 0.0035 * np.sin(a * 5 + y * 8) * smooth(0.36, 0.5, y) * smooth(0.95, 0.75, y)
+            d = d + 0.009 * pipes(a * 2.9) * smooth(0.3, 0.33, y) * smooth(0.47, 0.34, y)
+            d = d + 0.0115 * creases(p, (9, 3.6, 9), 33, 0.46) * smooth(0.36, 0.5, y) * smooth(0.98, 0.8, y)
         d = smin(d, cuff(p), 0.016)
         sides.append(d)
     t = smin(waist(p), hips(p), 0.06)
@@ -784,7 +828,7 @@ def hakama_field(p, prims, ripple=True):
     if ripple:
         # the pleats: knife-pressed folds down the front of each leg
         az = np.arctan2(np.abs(p[:, 0]) - H['leg'][0] * 0.6, -p[:, 2])
-        t = t + 0.0028 * np.sin(az * 7) * smooth(0.3, 0.6, np.cos(az)) * smooth(0.36, 0.6, y) * smooth(1.2, 1.0, y)
+        t = t + 0.006 * pipes(az * 1.15 + 0.25, 0.7) * smooth(0.3, 0.6, np.cos(az)) * smooth(0.4, 0.7, y) * smooth(1.2, 1.0, y)
     # (the legs part below the seat)
     t = t + 0.005 * np.exp(-(p[:, 0] / 0.008) ** 2) * smooth(0.86, 0.8, y)
     t = smax(t, H['cuff'][1] - y, 0.004)
@@ -808,7 +852,9 @@ def g_hakama():
         cuff = own[:, 4] + own[:, 7]
         return np.stack([cuff, np.arctan2(np.abs(p[:, 0]) - HAKAMA['leg'][0] * 0.6, -p[:, 2]), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('hakama', MAT['hakama'], 0.0036, (-0.36, 0.26, -0.25), (0.36, 1.26, 0.25), field, owners, 5600, tau=0.016, details=details)
+    g = Garment('hakama', MAT['hakama'], 0.0036, (-0.36, 0.26, -0.25), (0.36, 1.26, 0.25), field, owners, 5400, tau=0.016, details=details, outline=0.7)
+    g.loose = lambda p, n, own: 0.7 * smooth(0.98, 0.62, p[:, 1]) * smooth(0.33, 0.46, p[:, 1])
+    return g
 
 
 # --------------------------------------------------------------------------------
@@ -862,7 +908,10 @@ def g_arms():
         leg = p[:, 1] < 0.6
         return np.stack([np.where(leg, -1.0, u), np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('arms', MAT['fur'], 0.0026, (-0.48, 0.06, -0.12), (0.48, 1.68, 0.12), field, owners, 3600, tau=0.012, details=details)
+    g = Garment('arms', MAT['fur'], 0.0026, (-0.48, 0.06, -0.12), (0.48, 1.68, 0.12), field, owners, 2600, tau=0.012, details=details, outline=0.65)
+    # (none up his sleeves or under his wraps; longer down his shins)
+    g.fur = lambda p, n, own: np.where(p[:, 1] < 0.6, 0.0085 * smooth(0.36, 0.32, p[:, 1]), 0.0065 * smooth(0.3, 0.34, details(p, n, own)[:, 0]) * (1 - smooth(0.405, 0.42, details(p, n, own)[:, 0])))
+    return g
 
 
 def g_wraps():
@@ -969,7 +1018,7 @@ def g_hands():
             out = smax(out, -round_cone(A - 0.09 * up, A + 0.09 * up, 0.0158, 0.0158)(p), 0.003)
         return out
 
-    return Garment('hands', MAT['hand'], 0.0016, (-0.5, 0.82, -0.1), (0.5, 1.06, 0.1), field, owners, 3400, tau=0.006)
+    return Garment('hands', MAT['hand'], 0.0016, (-0.5, 0.82, -0.1), (0.5, 1.06, 0.1), field, owners, 3000, tau=0.006, outline=0.6)
 
 
 def foot_parts(s, L):
@@ -1018,7 +1067,9 @@ def g_feet():
         pad = smooth(0.012, 0.004, p[:, 1])
         return np.stack([pad, x / 0.026, smooth(-0.125, -0.14, p[:, 2]), np.zeros(len(p))], 1)
 
-    return Garment('feet', MAT['foot'], 0.002, (-0.25, -0.01, -0.23), (0.25, 0.17, 0.13), field, owners, 3600, tau=0.01, details=details)
+    g = Garment('feet', MAT['foot'], 0.002, (-0.25, -0.01, -0.23), (0.25, 0.17, 0.13), field, owners, 3000, tau=0.01, details=details, outline=0.65)
+    g.fur = lambda p, n, own: 0.006 * smooth(0.02, 0.06, p[:, 1]) * smooth(-0.11, -0.04, p[:, 2])
+    return g
 
 
 def g_claws():
@@ -1148,7 +1199,9 @@ def g_tail():
 
     lo = TAIL_C.min(0) - 0.08
     hi = TAIL_C.max(0) + 0.08
-    return Garment('tail', MAT['tail'], 0.0026, lo, hi, field, owners, 3600, tau=0.01, details=details)
+    g = Garment('tail', MAT['tail'], 0.0026, lo, hi, field, owners, 2800, tau=0.01, details=details, outline=0.65)
+    g.fur = lambda p, n, own: 0.0085 + 0.004 * smooth(0.8, 0.95, tail_param(p) / TAIL_L)
+    return g
 
 
 # --------------------------------------------------------------------------------

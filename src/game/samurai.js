@@ -6,6 +6,9 @@ import { Player, C, mirror } from './player.js';
 import { CONFIG } from '../config.js';
 import { Dust } from './dust.js';
 
+// how many layers his fur is grown in (see buildFur in player.js)
+const FUR_LAYERS = 2;
+
 // The samurai: Birch, a tall, heavily muscled white tiger with a cheetah's
 // long build, in a near-black training kimono, a reddish-brown obi and loose
 // charcoal hakama, his forearms bound, barefoot on big clawed paws, a katana
@@ -47,11 +50,11 @@ export const COL = {
   1: '#f3ead8', // face fur (warm ivory)
   2: '#cf918a', // nose (dusty rose)
   3: '#f3ead8', // ears
-  4: '#2a2628', // kimono (near black)
+  4: '#383437', // kimono (near black)
   5: '#f3ead8', // fur: chest, forearms, lower legs
-  6: '#3a383c', // hakama (charcoal)
-  7: '#7f2b22', // obi (deep reddish brown), the scabbard's cord
-  8: '#8c3326', // wraps
+  6: '#524a50', // hakama (charcoal)
+  7: '#96332d', // obi (deep reddish brown), the scabbard's cord
+  8: '#98382f', // wraps
   9: '#f3ead8', // hands
   10: '#f3ead8', // paws
   11: '#f3ead8', // tail
@@ -60,18 +63,18 @@ export const COL = {
   14: '#c9a24a', // gold
   15: '#262021', // the hilt's braid
   16: '#c7ced6', // blade (steel)
-  17: '#3a2b27', // stripes (charcoal brown)
+  17: '#43322e', // stripes (charcoal brown)
   18: '#fdf9f1', // fur, light
   19: '#e0cfb2', // fur, shade (warm)
-  20: '#4a4446', // kimono, light (collar band, stitching)
-  21: '#18151a', // kimono, deep
+  20: '#554e52', // kimono, light (collar band, stitching)
+  21: '#1f1c20', // kimono, deep
   22: '#f6c95a', // iris, light
   23: '#c98314', // iris (amber gold)
   24: '#1a1210', // ink
   25: '#3e2a28', // mouth, nostrils
   26: '#e7c3b8', // inside the ears
-  27: '#55180f', // obi, deep
-  28: '#262529', // hakama, deep
+  27: '#5e1c18', // obi, deep
+  28: '#332e34', // hakama, deep
   29: '#f4f7fa', // steel, light (the frosted edge)
   30: '#9c8582', // paw pads
   31: '#ece6d6', // ray skin under the hilt's braid
@@ -273,10 +276,12 @@ export class Samurai extends Player {
   buildLook() {
     const R = this.rig;
     const rig = [new THREE.Vector4(R.shoulder[0], R.shoulder[1], R.armRest, R.footX)];
-    const mats = makeCharacterMaterials(this.u, palette(COL), rig, 0.0074, null, { style: 'samurai' });
+    this.furWind = new THREE.Vector4(0, -0.35, 0.3, 1);
+    const mats = makeCharacterMaterials(this.u, palette(COL), rig, 0.0074, null, { style: 'samurai', shell: this.furWind });
     this.mat = mats.mat;
     this.inkMat = mats.ink;
     this.buildBody();
+    this.buildFur(mats.shell, FUR_LAYERS);
     this.buildWhiskers();
     this.dust = new Dust(this.u);
     this.buildSword();

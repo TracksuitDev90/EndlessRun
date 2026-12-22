@@ -347,6 +347,7 @@ def white_coat(p, n):
     # the throat and the bib, in front of a sloping line down the neck
     q = (p - V(0, 0.46, -0.38)) @ rot_x(0.5)
     bib = -(np.sqrt((q[:, 0] / 0.06) ** 2 + (q[:, 1] / 0.16) ** 2 + (q[:, 2] / 0.11) ** 2) - 1.0) * 0.06
+    bib = bib - 0.12 * smooth(0.1, 0.5, n[:, 2]) * (z > -0.42)  # (not round the back of the neck)
     # the belly, pale underneath
     belly = np.minimum((0.29 - y) * np.where(np.abs(z + 0.02) < 0.2, 1.0, 0.0) - np.maximum(0, np.abs(z + 0.02) - 0.2), 0.045 - np.abs(x))
     # not the nose
@@ -574,6 +575,8 @@ def build():
     t0 = time.time()
     build_rig()
     garments = [g_coat(), g_jaw(), g_ears(), g_tail()]
+    for g in garments:
+        g.fur = lambda p, n, own, g=g: g.details(p, n, own)[:, 3]
     J = {b['name']: [round(float(x), 5) for x in b['world'][:3, 3]] for b in B.BONES}
     r5 = lambda v: [round(float(x), 5) for x in v]
     rig = dict(

@@ -13,10 +13,10 @@ import { Dust } from './dust.js';
 // her hand (sculpted in tools/runner/explorer.py). On top of the shared
 // runner (player.js):
 //   - her long hair is simulated like the wayfarer's cape (cloth.js): a sheet
-//     growing from under her bun round the back of her head, lying on her
+//     growing from under her topknot round the back of her head, lying on her
 //     scalp and falling past her shoulders; it streams in the headwind,
 //     swings and lags with every lane change, flies up through a jump, slaps
-//     down on landing and bounces with every stride. The bun, the fringe and
+//     down on landing and bounces with every stride. The topknot, the fringe and
 //     the locks framing her face bounce on springs;
 //   - her backpack bounces on her back, and now and then its lid pops and
 //     something flies out of it (see spill.js);
@@ -28,51 +28,53 @@ import { Dust } from './dust.js';
 // colours the character shader draws her details with (see CHAR_DETAIL).
 export const COL = {
   1: '#f7cba9', // face (skin)
-  2: '#f0642c', // hair
-  3: '#d6687a', // sweater
+  2: '#f0623a', // hair
+  3: '#cb6470', // sweater
   4: '#f5a57f', // tee
-  5: '#403e49', // shorts
+  5: '#4b4650', // shorts
   6: '#f7cba9', // legs (skin)
   7: '#efe7da', // trainers
   8: '#f7cba9', // hands (skin)
-  9: '#706e72', // backpack
-  10: '#f0642c', // long hair
+  9: '#6f6b6c', // backpack
+  10: '#f0623a', // long hair
   11: '#93b08d', // sketchbook
   12: '#3d3c42', // straps, spiral
   13: '#f4a585', // the band across the chest
-  14: '#c2566a', // ribbing
-  15: '#e88aa0', // socks
-  16: '#8b8a91', // trainers' grey panels
+  14: '#b9535f', // ribbing
+  15: '#da7c88', // socks
+  16: '#75727a', // trainers' grey panels
   17: '#f4eee2', // soles
   18: '#9a958f', // soles' grey stripe
-  19: '#7a7980', // laces
-  20: '#c9461d', // hair, deep
-  21: '#b13e1a', // hair, inside
+  19: '#5c5a62', // laces
+  20: '#c8432a', // hair, deep
+  21: '#a93824', // hair, inside
   22: '#fcf8f3', // eye whites, pages
-  23: '#2aa46c', // irises (green)
+  23: '#23a077', // irises (green)
   24: '#221516', // lashes, brows, pupils
   25: '#b0564c', // mouth
   26: '#f39a8e', // blush
-  27: '#d9c640', // irises (gold ring)
+  27: '#ebc52c', // irises (gold ring)
   28: '#2c2b33', // shorts' seams
   29: '#4b494e', // zips, the pack's inside
-  30: '#ff9d5c', // hair highlight
+  30: '#ff8f63', // hair highlight
   31: '#e9bb8e', // plaster
 };
 
-// The long hair: cols x rows particles; u runs across (0 at her left front,
-// round the back, 1 at her right), v down from the roots to the tips.
+// The long hair: cols x rows particles; u runs across (0 at her left, round
+// the back, 1 at her right), v down from the roots to the tips. It grows from
+// under the edge of the hair drawn up over her crown (sculpted: see g_hair in
+// tools/runner/explorer.py), falls straight, no wider than her head, and
+// draws in a little to its tips above the backpack.
 export const HAIR = {
   cols: 15,
-  rows: 12,
-  reach: 1.82, // how far round the head the hair grows (radians each way from the back)
-  rootBack: 0.98, // the roots' elevation on the head behind (just under the bun)...
-  rootSide: 0.42, // ...and at the temples
-  leaveBack: -0.55, // where it leaves the head behind (the nape)...
-  leaveSide: -0.05, // ...and at the sides (by the ears)
-  tipBack: 0.985, // the tips' height behind (the shoulder blades)...
-  tipSide: 1.03, // ...and in front of the shoulders
-  thick: 0.0085, // half its depth, before the taper (see VS_CHAR)
+  rows: 10,
+  reach: 1.4, // how far round the head the hair grows (radians each way from the back)
+  root: -0.1, // the roots' elevation on the head (up under the drawn-back hair)
+  tipBack: 1.02, // the tips' height behind (over the pack)...
+  tipSide: 0.99, // ...and at the sides
+  gather: 0.84, // how wide it is at the tips, of its width at the roots
+  held: 0.085, // how much of it lies held under the drawn-back hair (m)
+  thick: 0.0105, // half its depth, before the taper (see VS_CHAR)
   subU: 3,
   subV: 2,
   margin: 0.007, // how far it is kept off every surface
@@ -80,7 +82,6 @@ export const HAIR = {
 
 const _v = new THREE.Vector3();
 const _p = new THREE.Vector3();
-const _hd = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _dh = new THREE.Vector3();
@@ -89,49 +90,26 @@ const _dv = new THREE.Vector3();
 const _dq = new THREE.Vector3();
 
 // The rest fall of the hair, built the way it would lie: each column from its
-// roots under the bun down over the back of the head along the scalp, then
-// hanging past the neck and flaring a little over the shoulders to its tips -
-// then let fall under gravity onto the body's own volumes.
+// root on the back of the head straight down past the neck, drawing in a
+// little toward its tip - then let fall under gravity onto the body's own
+// volumes.
 function hairBind(rig, colliders) {
   const { cols, rows } = HAIR;
   const [c, r] = rig.cran;
   const t = rig.hairThick;
   const pts = new Float32Array(cols * rows * 3);
-  const dir = (th, e, out) => out.set(Math.sin(th) * Math.cos(e), Math.sin(e), Math.cos(th) * Math.cos(e));
-  const path = [];
+  const ce = Math.cos(HAIR.root), se = Math.sin(HAIR.root);
   for (let i = 0; i < cols; i++) {
     const u = (i / (cols - 1)) * 2 - 1;
     const th = u * HAIR.reach;
-    const side = Math.abs(u);
-    const s14 = Math.pow(side, 1.4);
-    const e0 = HAIR.rootBack + (HAIR.rootSide - HAIR.rootBack) * s14;
-    const e1 = HAIR.leaveBack + (HAIR.leaveSide - HAIR.leaveBack) * side;
-    path.length = 0;
-    for (let k = 0; k <= 24; k++) {
-      const e = e0 + ((e1 - e0) * k) / 24;
-      // (the roots tucked just under the sculpted cap)
-      const lift = t + (k === 0 ? -0.006 : 0.001);
-      dir(th, e, _hd);
-      path.push(new THREE.Vector3(c[0] + (r[0] + lift) * _hd.x, c[1] + (r[1] + lift) * _hd.y, c[2] + (r[2] + lift) * _hd.z));
-    }
-    const last = path[path.length - 1];
-    const tip = HAIR.tipBack + (HAIR.tipSide - HAIR.tipBack) * side;
-    const drop = last.y - tip;
-    const hx = Math.sin(th), hz = Math.cos(th);
-    for (let k = 1; k <= 30; k++) {
-      const f = k / 30;
-      const fl = (0.045 - 0.03 * (1 - side)) * smooth(0, 0.6, f);
-      path.push(new THREE.Vector3(last.x + hx * fl, last.y - drop * f, last.z + hz * fl));
-    }
-    let total = 0;
-    const acc = [0];
-    for (let k = 1; k < path.length; k++) acc.push((total += path[k].distanceTo(path[k - 1])));
+    const x = (r[0] + t) * Math.sin(th) * ce, z = (r[2] + t) * Math.cos(th) * ce;
+    const y = c[1] + (r[1] + t) * se;
+    const drop = y - (HAIR.tipBack + (HAIR.tipSide - HAIR.tipBack) * Math.abs(u));
     for (let j = 0; j < rows; j++) {
-      const s = (j / (rows - 1)) * total;
-      let k = 1;
-      while (k < acc.length - 1 && acc[k] < s) k++;
-      const f = (s - acc[k - 1]) / Math.max(1e-6, acc[k] - acc[k - 1]);
-      _v.copy(path[k - 1]).lerp(path[k], Math.min(1, f)).toArray(pts, (j * cols + i) * 3);
+      const f = j / (rows - 1);
+      // (full just below the edge it comes out from under, then drawn in)
+      const k = 1 + 0.07 * Math.sin(Math.PI * Math.min(1, f * 1.4)) + (HAIR.gather - 1) * smooth(0.35, 1, f);
+      _v.set(c[0] + x * k, y - drop * f, c[2] + z * k).toArray(pts, (j * cols + i) * 3);
     }
   }
   // let it fall into place on her head and shoulders
@@ -309,7 +287,7 @@ export class Explorer extends Player {
     const R = this.rig;
     const rig = [
       new THREE.Vector4(R.sockTop, R.shoeX, R.bunchU, R.shortsHem),
-      new THREE.Vector4(R.shoeCollar[0], R.shoeCollar[1], R.soleH, R.kneeY),
+      new THREE.Vector4(0, 0, 0, R.kneeY),
       new THREE.Vector4(R.stripe[0], R.stripe[1], R.hem, 0),
     ];
     // the hair's particles, as the shader reads them (runner space)
@@ -353,16 +331,17 @@ export class Explorer extends Player {
 
   buildSim() {
     super.buildSim();
-    // the long hair: the roots sewn to the head; the rows lying over the
-    // scalp leashed to where the head carries them, tightly at the crown and
-    // looser toward the nape; free from there down
+    // the long hair: the roots sewn to the head; the rows under the edge of
+    // the drawn-back hair leashed tightly to where the head carries them,
+    // looser just below it; free from there down
     const { cols, rows } = HAIR;
     const cl = (this.sheet = new Cloth(cols, rows, this.hairRest));
     let s = 0;
     for (let j = 1; j < rows; j++) {
       const a = ((j - 1) * cols + (cols >> 1)) * 3, b = (j * cols + (cols >> 1)) * 3;
       s += Math.hypot(this.hairRest[a] - this.hairRest[b], this.hairRest[a + 1] - this.hairRest[b + 1], this.hairRest[a + 2] - this.hairRest[b + 2]);
-      cl.leash[j] = s < 0.2 ? 0.002 + 3.5 * Math.max(0, s - 0.07) ** 2 : Infinity;
+      const out = s - HAIR.held;
+      cl.leash[j] = out < 0.09 ? 0.003 + 6 * Math.max(0, out) ** 2 : Infinity;
     }
     cl.frontOff = 0.2;
     cl.setColliderCount(this.hairDefs.length);
@@ -795,7 +774,7 @@ export class Explorer extends Player {
     s[C.clL] = 0;
     s[C.clLy] = -0.1;
     s[C.shRx] = 2.45 - 1.9 * pop;
-    s[C.shRz] = 0.32;
+    s[C.shRz] = 0.32 + 0.38 * (1 - pop); // (clear of her hair)
     s[C.shRy] = 0;
     s[C.elR] = 0.4 + 0.7 * pop;
     s[C.wrR] = 0.3;

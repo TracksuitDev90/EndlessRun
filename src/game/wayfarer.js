@@ -93,7 +93,7 @@ export class Wayfarer extends Player {
     const R = this.rig;
     const rig = [
       new THREE.Vector4(R.sockY, R.bootX, R.cuffU, R.shortsHem),
-      new THREE.Vector4(R.bootCollar[0], R.bootCollar[1], R.soleH, 0),
+      new THREE.Vector4(),
     ];
     // the cape's particles, as the shader reads them (runner space)
     this.capeData = new Float32Array(CAPE.cols * CAPE.rows * 4);

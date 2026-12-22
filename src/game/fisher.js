@@ -52,13 +52,13 @@ import { CastLine } from './castline.js';
 // Palette slots: 1-16 are the garment ids baked into the mesh, the rest are
 // colours the character shader draws his details with.
 export const COL = {
-  1: '#f7c8a8', // face (fair, warm)
-  2: '#dfa64c', // hair (honey blonde)
+  1: '#f5bd97', // face (fair, warm)
+  2: '#d79c50', // hair (honey blonde)
   3: '#2f8c80', // tee (teal)
   4: '#f2b225', // jacket (rain-jacket yellow)
   5: '#e2561d', // trousers, the bib (orange)
-  6: '#2b2829', // boots (black rubber)
-  7: '#f7c8a8', // hands
+  6: '#38302d', // boots (black rubber)
+  7: '#f5bd97', // hands
   8: '#2a2b2f', // straps, buckles (charcoal)
   9: '#33363b', // the tank's cap and base (charcoal)
   10: '#5b3c29', // the rod's blank
@@ -68,20 +68,20 @@ export const COL = {
   14: '#8a66d8', // its fins
   15: '#ff861c', // the goldfish
   16: '#e9eef0', // the line
-  17: '#e5a383', // skin, deep
-  18: '#ffe2cc', // skin, light
-  19: '#f0907c', // cheeks
+  17: '#da9068', // skin, deep
+  18: '#ffdcc0', // skin, light
+  19: '#ea7c62', // cheeks
   20: '#c07a50', // freckles
   21: '#7e6a55', // dirt
   22: '#fcf8f3', // eye whites
-  23: '#7b4d22', // irises (warm brown)
+  23: '#7a4a24', // irises (warm brown)
   24: '#26170f', // ink
   25: '#9b4537', // mouth
-  26: '#cf8b14', // jacket, deep
-  27: '#b33f10', // trousers, deep
+  26: '#c47c12', // jacket, deep
+  27: '#a93a10', // trousers, deep
   28: '#38dce4', // cyan accents
   29: '#ccb4f5', // the fish's belly (lavender)
-  30: '#ffd889', // hair, light
+  30: '#f6d28c', // hair, light
   31: '#52f5df', // the fish's glow (turquoise)
 };
 
@@ -397,7 +397,7 @@ export class Fisher extends Player {
     const R = this.rig;
     const rig = [
       new THREE.Vector4(R.eye[0], R.eye[1], -0.088, R.mouth[0]),
-      new THREE.Vector4(R.bib.top, R.bib.half, R.bootX, R.soleH),
+      new THREE.Vector4(R.bib.top, R.bib.half, 0, 0),
       new THREE.Vector4(R.jacket.hem, R.jacket.cuff, R.tank.half, R.trousers.hem),
     ];
     // (uFish: how the catch on his line is marked; see CATCHES)

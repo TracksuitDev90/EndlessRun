@@ -42,36 +42,36 @@ import { rgb } from '../render/geo.js';
 // Palette slots: 1-13 are the garment ids baked into the mesh, the rest are
 // colours the character shader draws his details with (see CHAR_DETAIL).
 export const COL = {
-  1: '#c4865c', // face (weathered, tanned skin)
-  2: '#eeebe4', // hair, brows, moustache
-  3: '#2c6475', // robe (deep teal)
-  4: '#729d90', // under-robe (sea green)
-  5: '#5b4436', // leggings
-  6: '#7b4a2b', // sash
-  7: '#6e5444', // boots
-  8: '#c4865c', // hands (skin)
-  9: '#2c6475', // hood
-  10: '#2c6475', // skirt
+  1: '#e0b092', // face (pale, papery old skin)
+  2: '#e8dccb', // hair, brows, moustache
+  3: '#38656d', // robe (deep teal)
+  4: '#83998a', // under-robe (sea green)
+  5: '#5a463c', // leggings
+  6: '#7a4a33', // sash
+  7: '#6b5a50', // boots
+  8: '#e0b092', // hands (skin)
+  9: '#36616b', // hood
+  10: '#365a68', // skirt
   11: '#7a5234', // walking stick
-  12: '#ee7a28', // spectacles (orange)
-  13: '#eeebe4', // the long beard
-  14: '#1c4757', // robe, deep
-  15: '#557f73', // under-robe and lining, deep
-  16: '#8e5236', // skin creases
-  17: '#d69a6e', // skin, warm
+  12: '#d8692a', // spectacles (orange)
+  13: '#e8dccb', // the long beard
+  14: '#25404c', // robe, deep
+  15: '#5f7a6c', // under-robe and lining, deep
+  16: '#9c6550', // skin creases
+  17: '#eabf9f', // skin, warm
   18: '#45342a', // boots, dark
   19: '#4a2f1e', // wood, dark grain
   20: '#a77a4f', // wood, worn pale
-  21: '#bdb7ad', // hair, shade
+  21: '#b3a08b', // hair, shade
   22: '#f2ece2', // eye whites
-  23: '#6b8ea3', // irises (pale blue-grey)
+  23: '#6f7560', // irises (grey-green)
   24: '#22140f', // lid lines, pupils
   25: '#8a4a3a', // mouth
-  26: '#d27258', // flush (nose, cheeks, ears)
-  27: '#c4561c', // spectacles, deep
+  26: '#d9806a', // flush (nose, cheeks, ears)
+  27: '#b04a1a', // spectacles, deep
   28: '#fff6e0', // glint
   29: '#5a3420', // sash, dark
-  30: '#ffffff', // hair highlight
+  30: '#fbf3e6', // hair highlight
   31: '#3f2e25', // leggings, dark
 };
 
@@ -82,8 +82,8 @@ export const BEARD = {
   rows: 16,
   length: 0.98, // from under the chin to the tip, hanging
   tipW: 0.035, // how wide it narrows to at the tip (each side)
-  bulge: 0.125, // ...and how wide it swells out to below the chin (each side)
-  thick: 0.02, // half its depth, before the taper (see VS_CHAR: fullest under the chin)
+  bulge: 0.098, // ...and how wide it swells out to below the chin (each side)
+  thick: 0.017, // half its depth, before the taper (see VS_CHAR: fullest under the chin)
   subU: 3,
   subV: 2,
   margin: 0.007,
@@ -199,7 +199,7 @@ function beardBind(rig) {
   // the front of his body, by height (the chest, then the belly's round)
   const front = (y) => {
     const by = (y - 1.16) / 0.155;
-    const belly = by * by < 1 ? -0.05 - 0.162 * Math.sqrt(1 - by * by) : -0.05;
+    const belly = by * by < 1 ? -0.024 - 0.128 * Math.sqrt(1 - by * by) : -0.024;
     return Math.min(-0.085, belly - 0.022);
   };
   const rw = Math.max(...roots.map((r) => Math.abs(r[0])));
@@ -337,7 +337,7 @@ export class Elder extends Player {
 
   buildLook() {
     const R = this.rig;
-    const rig = [new THREE.Vector4(R.bootX, R.bootCuff, R.soleH, R.sashY)];
+    const rig = [new THREE.Vector4(R.bootX, 0, 0, R.sashY)];
     const sheet = (S, w) => {
       const data = new Float32Array(S.cols * S.rows * 4);
       const tex = new THREE.DataTexture(data, S.cols, S.rows, THREE.RGBAFormat, THREE.FloatType);
