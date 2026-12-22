@@ -3378,12 +3378,13 @@ void main() {
     }
     #ifdef EXPLORER
       // long hair: the inside lies on the simulated surface and the outside
-      // stands off it, full at the crown and thinning to the tips, in clumps
+      // stands off it, thin where it comes out from under the hair drawn back
+      // over it, full below that and thinning to the tips, in broad locks
       float gv = aCape.y / (uCapeGrid.y - 1.0);
       float gu = aCape.x / (uCapeGrid.x - 1.0);
       // (each lock rounded, standing out from its neighbours: see hairCut)
-      float lk = gu * 11.0, hump = abs(sin(3.14159 * lk));
-      float th = uCapeGrid.z * mix(1.5, 0.6, smoothstep(0.15, 1.0, gv)) * (0.55 + 0.75 * sqrt(hump)) * smoothstep(-0.05, 0.12, gv);
+      float lk = gu * 7.0, hump = abs(sin(3.14159 * lk));
+      float th = uCapeGrid.z * mix(1.5, 0.55, smoothstep(0.35, 1.0, gv)) * (0.6 + 0.6 * sqrt(hump)) * smoothstep(-0.12, 0.42, gv);
       lp = P + nC * (th * (side + 1.0));
       if (side > 0.0) {
         float rise = 1.3 * cos(3.14159 * fract(lk)) * smoothstep(0.0, 0.25, gv);
@@ -3514,11 +3515,10 @@ void main() {
 const CHAR_DETAIL = /* glsl */ `
 uniform vec3 uPal[32];
 // wayfarer: [0]: x sock line, y boot x offset, z sleeve cuff start, w shorts
-// hem; [1]: x boot collar height over the ankle, y its rise toward the heel,
-// z sole height. explorer: [0]: x sock top, y shoe x offset, z where the
-// sleeves bunch, w shorts hem; [1]: x shoe collar height, y its rise toward
-// the heel, z sole height, w knee height; [2]: x, y the band across the
-// chest, z the sweater's hem.
+// hem. explorer: [0]: x sock top, y shoe x offset, z where the sleeves bunch,
+// w shorts hem; [1]: w knee height; [2]: x, y the band across the chest,
+// z the sweater's hem. (Shoes need none: which piece of one each point is
+// comes baked in the mesh; see PART in tools/runner/shoes.py.)
 uniform vec4 uRig[3];
 varying vec3 vRest;
 varying vec4 vD;
@@ -4937,13 +4937,14 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[L_SASH_DARK], lines(r.y * 140.0 + d.x * 0.0, 0.12) * 0.35 * (1.0 - d.x));
     c = mix(c, uPal[L_SASH_DARK], lines((r.y + abs(r.x) * 0.2) * 60.0, 0.1) * 0.4 * d.x);
   } else if (m == 7) {
-    // old boots: a dark worn sole, the cuff's turned edge, the strap,
-    // scuffs
-    float y = r.y - 0.035 * pow(smoothstep(-0.1, -0.2, r.z), 2.0);
-    c = mix(c, uPal[L_BOOT_DARK], fill(y - uRig[0].z));
-    c = mix(c, uPal[L_BOOT_DARK], d.y * 0.8);
-    c = mix(c, c * 1.15, d.x * 0.6);
-    c = mix(c, uPal[L_BOOT_DARK], smoothstep(0.62, 0.85, elderNoise(r * 80.0)) * 0.35);
+    // old shoes, each piece its own (d.x: tools/runner/shoes.py, PART): a
+    // dark worn sole, redder straps, cloth wound round the ankle, scuffs
+    int k = int(d.x + 0.5);
+    float n = elderNoise(r * 80.0);
+    if (k == 1 || k == 2) c = uPal[L_BOOT_DARK];
+    else if (k == 5) c = uPal[L_BOOT_DARK] * 0.7;
+    else if (k == 9) c = mix(uPal[6], c, 0.35);
+    else c = mix(mix(c, uPal[L_BOOT_DARK], smoothstep(0.62, 0.85, n) * 0.35), c * 1.12, smoothstep(0.45, 0.2, n) * smoothstep(0.5, 0.2, d.z));
   } else if (m == 11) {
     // the stick (d: its own frame, up its length): twisted grain spiralling
     // round it, knots; dark with the dirt of the road at its foot, worn pale
@@ -5233,7 +5234,8 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
 #elif defined(SKATER)
 // --- the skater ------------------------------------------------------------------
 // (palette: see COL in game/skater.js; r is the rest position - she is
-// sculpted where she stands; see tools/runner/skater.py)
+// sculpted where she stands, but for her head and the hair on it: they have
+// their own space, uRig[1]; see tools/runner/skater.py)
 #define K_BRAID_WARM 14
 #define K_SKIN_DEEP 15
 #define K_SKIN_LIGHT 16
@@ -5370,6 +5372,7 @@ vec3 drawFace(vec3 base, vec3 r, vec4 d, inout float unlit) {
 }
 vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
   vec3 c = base;
+  if (m == 1 || m == 2) r = (r - vec3(0.0, uRig[1].yw)) / uRig[1].x + vec3(0.0, uRig[1].z, 0.0);
   if (m == 1) {
     c = skSkin(c, r, 0.25);
     // (the inside of the ear a shade deeper)
@@ -5427,7 +5430,7 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[K_BRAID_WARM], warm * 0.75);
     c *= 0.9 + 0.2 * fract(d.z * 7.3);
     // (each strand comes over from its own side in turn: see tube in skater.py)
-    float v = d.x / 0.0125 + 0.5 * step(0.0, cos(d.y)) + 0.6 * abs(sin(d.y));
+    float v = d.x / 0.016 + 0.5 * step(0.0, cos(d.y)) + 0.6 * abs(sin(d.y));
     float groove = lines(v, 0.13);
     c = mix(c, c * 0.35, groove);
     c = mix(c, uPal[30], (1.0 - smoothstep(0.05, 0.35, abs(fract(v) - 0.5))) * 0.22);
@@ -5450,8 +5453,9 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[K_TEE_LIGHT], 0.18 * smoothstep(0.45, 0.15, n));
     c = mix(c, uPal[K_TEE_DEEP], smoothstep(0.04, 0.5, -vShade.y) * 0.75);
     c = mix(c, uPal[K_TEE_LIGHT], smoothstep(0.1, 0.7, vShade.y) * 0.35);
-    float rib = d.z * (0.7 + 0.3 * lines(atan(r.x, r.z) * 40.0, 0.22));
-    c = mix(c, uPal[K_TEE_DEEP], 0.35 * rib);
+    float rib = smoothstep(-0.0115, -0.0105, d.z);
+    c = mix(c, uPal[K_TEE_DEEP], rib * (0.12 + 0.3 * lines(atan(r.x, r.z) * 14.0, 0.22)));
+    c = mix(c, uPal[K_TEE_DEEP] * 0.8, 0.85 * band(d.z + 0.011, 0.0008));
     float hem = uRig[2].y - 0.018 * clamp(r.z / 0.11, -1.0, 1.0) + 0.04 * smoothstep(0.07, 0.17, abs(r.x));
     float stitch = band(r.y - hem - 0.016, 0.0008) * step(0.4, fract(atan(r.x, r.z) * 70.0)) * (1.0 - d.y);
     float sl = band(d.w - (uRig[2].x - 0.018), 0.0008) * step(0.4, fract(atan(r.y, r.z) * 60.0)) * step(0.6, d.y);
@@ -5468,35 +5472,19 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, c * 2.4 + 0.05, pocket * 0.6);
     c = mix(c, uPal[K_PIPE], pipe);
   } else if (m == 7) {
-    // skate shoes: a white cupsole, its wall grooved all
-    // round, a tread line along its top; light grey suede over the toe cap
-    // and the heel; laces criss-crossing up the front; a padded collar
-    float side = r.x < 0.0 ? -1.0 : 1.0;
-    float x = r.x - side * uRig[0].y;
-    float y = r.y - 0.02 * pow(smoothstep(-0.1, -0.2, r.z), 2.0);
-    float sole = fill(y - uRig[1].z);
-    float a = atan(x, r.z - 0.0);
-    vec3 so = mix(uPal[7], uPal[7] * 0.97, 0.5);
-    so = mix(so, uPal[K_TREAD], lines(r.z * 60.0 + x * 20.0, 0.12) * step(0.008, y) * step(y, uRig[1].z - 0.008) * 0.6);
-    so = mix(so, uPal[K_TREAD], band(y - (uRig[1].z - 0.006), 0.0012));
-    so = mix(so, uPal[K_TREAD] * 0.8, fill(y - 0.006));
-    // panels: the toe cap, the heel counter, a stripe along the quarter
-    // (uRig[1].y, .w: the heel's and the toe's ends along it)
-    float tz = uRig[1].w + 0.066, hz = uRig[1].y - 0.056;
-    float toe = fill(r.z - tz + max(0.0, y - 0.07) * 1.2);
-    float heel = fill(hz - r.z + max(0.0, y - 0.105) * 0.8);
-    float quarter = band(y - 0.08 - 0.25 * (r.z + 0.04), 0.008) * step(-0.08, r.z) * step(r.z, hz) * step(0.028, abs(x));
-    vec3 up = uPal[7];
-    up = mix(up, uPal[K_PANEL], max(max(toe, heel), quarter));
-    up = mix(up, uPal[K_PANEL] * 0.92, band(r.z - tz + max(0.0, y - 0.07) * 1.2, 0.0012));
-    // the laces up the instep and the tongue
-    float onT = step(r.z, -0.026 + (y - 0.095) * 0.2) * step(tz - 0.004, r.z) * step(abs(x), 0.025) * step(0.088, y) * step(y, uRig[1].x);
-    float lace = max(band(abs(fract((r.z * 1.0 + x * 0.9) / 0.019 + 0.5) - 0.5), 0.12), band(abs(fract((r.z - x * 0.9) / 0.019 + 0.5) - 0.5), 0.12));
-    up = mix(up, vec3(0.99, 0.98, 0.96), lace * onT * step(abs(x), 0.02));
-    up = mix(up, uPal[K_TREAD] * 0.85, (band(abs(x) - 0.022, 0.0015) * onT));
-    float collar = smoothstep(uRig[1].x - 0.022, uRig[1].x - 0.01, r.y);
-    up = mix(up, uPal[K_PANEL] * 1.03, collar * 0.6);
-    c = mix(up, so, sole);
+    // skate shoes, each piece its own (d.x: tools/runner/shoes.py, PART):
+    // white leather, pale grey at the toe and the heel; the cupsole's wall
+    // ribbed all round (d.z along it, d.w across, d.y up it)
+    int k = int(d.x + 0.5);
+    if (k == 1) {
+      float ends = smoothstep(0.1, 0.05, min(d.z, 1.0 - d.z));
+      float rib = lines(mix(d.z * 34.0, d.w * 13.0, ends), 0.13) * step(0.12, d.y) * step(d.y, 0.78);
+      c = mix(c * 0.95, uPal[K_TREAD], rib * 0.75);
+      c = mix(c, uPal[K_TREAD] * 0.8, fill((d.y - 0.12) * 0.03));
+    } else if (k == 3 || k == 4) c = uPal[K_PANEL];
+    else if (k == 5) c = uPal[K_PANEL] * 0.62;
+    else if (k == 6) c = mix(c, uPal[K_PANEL], 0.55);
+    else if (k == 7) c = vec3(0.99, 0.98, 0.96);
   } else if (m == 9) {
     // gold: warm, with a bright edge where it catches the light
     c = mix(c, vec3(1.0, 0.9, 0.55), 0.25);
@@ -5888,8 +5876,7 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
 // (palette: see COL in game/fisher.js; r is the rest position - he is
 // sculpted where he stands; see tools/runner/fisher.py. uRig[0]: x, y the
 // middle of his eyes, z how far forward his face is there, w his mouth's
-// height; uRig[1]: x the bib's top, y its half width, z the boots' x, w how
-// high the boots' soles are; uRig[2]: x the jacket's hem, y the cuffs down
+// height; uRig[1]: x the bib's top, y its half width; uRig[2]: x the jacket's hem, y the cuffs down
 // the arm, z the tank's glass's half height, w the trousers' hem.)
 #define R_SKIN_DEEP 17
 #define R_SKIN_LIGHT 18
@@ -6121,20 +6108,14 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     float sm = rdSmudge(r, vec3(0.105, 0.6, -0.07), vec3(0.03, 0.05, 0.05), 2.0) * 0.45 + rdSmudge(r, vec3(-0.08, 0.38, -0.08), vec3(0.03, 0.06, 0.05), 6.0) * 0.5;
     c = mix(c, uPal[R_DIRT] * 0.9, sm);
   } else if (m == 6) {
-    // rubber boots: black, a soft sheen; a chunky sole, its lugs; mud
-    // splashed up from the sole
-    float side = r.x < 0.0 ? -1.0 : 1.0;
-    float x = r.x - side * uRig[1].z;
-    float y = r.y - 0.026 * pow(smoothstep(-0.1, -0.2, r.z), 2.0);
-    float sole = fill(y - uRig[1].w);
-    vec3 so = c * 0.7;
-    so = mix(so, c * 0.45, lines(r.z * 55.0, 0.18) * step(y, uRig[1].w - 0.006));
-    so = mix(so, c * 1.4 + 0.03, band(y - uRig[1].w, 0.0012));
+    // rubber boots, each piece its own (d.x: tools/runner/shoes.py, PART):
+    // black, a soft sheen; a brown cleated sole; mud splashed up from it
+    int k = int(d.x + 0.5);
     float n = rdNoise(r * 120.0);
     vec3 up = mix(c, c * 1.35 + 0.03, 0.4 * smoothstep(0.5, 0.2, n));
-    float mud = smoothstep(0.62, 0.78, rdNoise(r * vec3(60.0, 26.0, 60.0)) * 0.7 + 0.5 * smoothstep(0.14, 0.04, y));
-    up = mix(up, uPal[R_DIRT] * 0.85, mud * 0.6);
-    c = mix(up, so, sole);
+    float mud = smoothstep(0.62, 0.78, rdNoise(r * vec3(60.0, 26.0, 60.0)) * 0.7 + 0.5 * smoothstep(0.14, 0.04, r.y));
+    up = mix(up, uPal[R_DIRT] * 0.75, mud * 0.42);
+    c = k == 1 || k == 2 ? mix(c, uPal[R_DIRT], 0.75) * (0.9 + 0.2 * n) : k == 5 ? c * 0.5 : up;
   } else if (m == 8) {
     // charcoal webbing: its weave, a dull buckle
     c = mix(c, c * 1.35, lines(r.y * 220.0 + r.x * 60.0, 0.2) * 0.25);
@@ -6708,23 +6689,17 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     float ribs = lines(a * 9.0, 0.16) * 0.18;
     c = mix(c, uPal[P_SOCK] * (1.0 - ribs), fill(r.y - (uRig[0].x + 0.0025 * sin(a * 3.0 + side))));
   } else if (m == 7) {
-    // hiking boots: lugged outsole, cream midsole, darker toe cap, heel and
-    // padded collar, laces criss-crossing the tongue
-    float side = r.x < 0.0 ? -1.0 : 1.0;
-    float x = r.x - side * uRig[0].y;
-    float y = r.y - 0.028 * pow(smoothstep(-0.08, -0.205, r.z), 2.0);
-    c = mix(c, uPal[P_BOOT_DARK], fill(r.z + 0.128 + max(0.0, y - 0.056) * 0.9));
-    c = mix(c, uPal[P_BOOT_DARK], fill(0.04 - r.z + max(0.0, y - 0.08) * 0.9));
-    float collar = uRig[1].x + uRig[1].y * (r.z - 0.004);
-    c = mix(c, uPal[P_BOOT_DARK], fill(collar - 0.01 - r.y));
-    c = mix(c, uPal[P_MIDSOLE], fill(y - uRig[1].z));
-    c = mix(c, uPal[P_SOLE], fill(y - uRig[1].z * 0.6));
-    // laces up the instep, from the toe box to the collar
-    float onTongue = step(r.z, -0.1 + (r.y - 0.085) * 0.55) * step(abs(x), 0.026) * step(0.085, r.y) * step(r.y, collar - 0.008);
-    float lace = max(band(abs(fract((r.y + x * 0.9) / 0.024 + 0.5) - 0.5), 0.1), band(abs(fract((r.y - x * 0.9) / 0.024 + 0.5) - 0.5), 0.1));
-    c = mix(c, uPal[P_LACE], lace * onTongue * step(abs(x), 0.021));
-    float eyelet = fill(length(vec2(abs(x) - 0.023, fract((r.y - 0.085) / 0.024 + 0.5) * 0.024 - 0.012)) - 0.0028) * onTongue;
-    c = mix(c, uPal[P_LACE], eyelet);
+    // hiking boots, each piece its own (d.x: tools/runner/shoes.py, PART):
+    // tan suede, a darker panel low down against the mud, a lugged sole, a
+    // paler edge above it, black laces
+    int k = int(d.x + 0.5);
+    if (k == 1) c = uPal[P_SOLE];
+    else if (k == 2) c = uPal[P_MIDSOLE];
+    else if (k == 3) c = uPal[P_BOOT_DARK];
+    else if (k == 5) c = uPal[P_BOOT_DARK] * 0.55;
+    else if (k == 6) c = mix(c, uPal[P_BOOT_DARK], 0.45);
+    else if (k == 7) c = uPal[P_LACE];
+    else if (k == 9) c = uPal[P_BOOT_DARK];
   } else if (m == 9) {
     // hood and collar: crimson wool; the hood's seam sinks into its middle,
     // and its lining shows where it opens under the collar (x across the
@@ -6846,25 +6821,21 @@ float gHairHi = 0.0;
 // the notches between the cut's points (y: see hairCut), so the colours and
 // the points agree; z which lies over which (> 0 the lock to its right, < 0
 // the one to its left) and how deep the shade it casts; w 1 where the two
-// locks merge toward their ends (the parting fades out). Uneven widths;
-// one narrow lock (between the fourth and fifth) tapers away beneath its
-// neighbours.
-const vec4 E_PART[9] = vec4[9](
-  vec4(0.07, 0.0909, 0.8, 0.0),
-  vec4(0.185, 0.1818, -0.75, 1.0),
-  vec4(0.3, 0.2727, -0.8, 0.0),
-  vec4(0.385, 0.4545, -1.0, 0.0),
-  vec4(0.455, 0.4545, 0.9, 0.0),
-  vec4(0.62, 0.5455, -1.0, 0.0),
-  vec4(0.72, 0.6364, 0.8, 1.0),
-  vec4(0.82, 0.7273, 0.9, 0.0),
-  vec4(0.92, 0.9091, 1.0, 0.0)
+// locks merge toward their ends (the parting fades out). Broad, of uneven
+// widths, lying over each other toward the middle of her back.
+const vec4 E_PART[7] = vec4[7](
+  vec4(0.115, 0.1429, 0.7, 0.0),
+  vec4(0.25, 0.2857, 0.85, 0.0),
+  vec4(0.375, 0.4286, 0.8, 0.0),
+  vec4(0.5, 0.5, -0.45, 1.0),
+  vec4(0.61, 0.5714, -0.9, 0.0),
+  vec4(0.755, 0.7143, -0.8, 0.0),
+  vec4(0.88, 0.8571, -0.75, 0.0)
 );
 // the soft copper on the raised locks (by lock, left to right): x how much,
 // y where down the hair it rounds over a curve
-const vec2 E_SHEEN[10] = vec2[10](
-  vec2(0.0, 0.3), vec2(0.5, 0.6), vec2(0.3, 0.36), vec2(0.55, 0.3), vec2(0.0, 0.3),
-  vec2(1.0, 0.3), vec2(0.0, 0.3), vec2(0.7, 0.58), vec2(0.35, 0.4), vec2(0.4, 0.5)
+const vec2 E_SHEEN[8] = vec2[8](
+  vec2(0.3, 0.5), vec2(0.6, 0.42), vec2(0.3, 0.5), vec2(0.9, 0.36), vec2(0.7, 0.44), vec2(0.4, 0.52), vec2(0.7, 0.4), vec2(0.3, 0.5)
 );
 // The long hair's locks at (u, v) on the sheet: returns how deep in a lock's
 // shade it is (0..1); sets gHairHi.
@@ -6880,7 +6851,7 @@ float hairLocks(float u, float v) {
   float deep = 0.0;
   float lo = -0.04, hi = 1.04;
   vec2 sn = E_SHEEN[0];
-  for (int k = 0; k < 9; k++) {
+  for (int k = 0; k < 7; k++) {
     vec4 b = E_PART[k];
     float p = mix(b.x, b.y, t) + sway * sin(v * 3.6 + float(k) * 2.1);
     if (p <= u) {
@@ -6947,22 +6918,15 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     float pad = fill(max(abs(kq.x) - 0.0075, abs(kq.y) - 0.0072)) * knee;
     c = mix(c, uPal[E_PLASTER] * 0.86, pad);
   } else if (m == 7) {
-    // chunky trainers: thick cream soles striped grey low down, grey panels
-    // down the sides and round the heel, grey laces over the tongue
-    float side = r.x < 0.0 ? -1.0 : 1.0;
-    float x = r.x - side * uRig[0].y;
-    float y = r.y - 0.026 * pow(smoothstep(-0.07, -0.18, r.z), 2.0);
-    float heel = fill(0.03 - r.z + max(0.0, y - 0.11) * 0.8) * step(uRig[1].z, y);
-    float swoosh = fill(abs(y - 0.078 - (r.z + 0.03) * 0.3) - 0.011) * step(0.033, abs(x)) * step(-0.11, r.z) * step(r.z, 0.035);
-    float toe = fill(r.z + 0.15 + max(0.0, y - 0.062) * 0.6) * step(uRig[1].z, y);
-    c = mix(c, uPal[E_PANEL], max(max(heel, swoosh), toe * 0.85));
-    c = mix(c, uPal[E_SOLE], fill(y - uRig[1].z));
-    c = mix(c, uPal[E_SOLE_LINE], fill(y - 0.012) * 0.9);
-    c = mix(c, uPal[E_SOLE_LINE], band(y - uRig[1].z, 0.0012) * 0.7);
-    float collar = uRig[1].x + uRig[1].y * r.z;
-    float onTongue = step(r.z, -0.07 + (r.y - 0.085) * 0.7) * step(abs(x), 0.024) * step(0.085, r.y) * step(r.y, collar + 0.012);
-    float lace = max(band(abs(fract((r.y + x * 0.9) / 0.02 + 0.5) - 0.5), 0.12), band(abs(fract((r.y - x * 0.9) / 0.02 + 0.5) - 0.5), 0.12));
-    c = mix(c, uPal[E_LACE], lace * onTongue * step(abs(x), 0.02));
+    // trainers, each piece its own (d.x: tools/runner/shoes.py, PART): white,
+    // grey round the toe and the heel, a pale sole on a dark tread
+    int k = int(d.x + 0.5);
+    if (k == 1) c = uPal[E_PANEL] * 0.72;
+    else if (k == 2) c = uPal[E_SOLE];
+    else if (k == 3 || k == 4) c = uPal[E_PANEL];
+    else if (k == 5) c = uPal[E_SOLE_LINE] * 0.85;
+    else if (k == 6) c = mix(c, uPal[E_SOLE_LINE], 0.3);
+    else if (k == 7) c = uPal[E_LACE];
   } else if (m == 9) {
     // the backpack: zips round the lid and the front pocket, a mesh
     // bottle pocket, the dark inside under the lid (d: x lid, y pocket,
@@ -7002,6 +6966,8 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     float deep = hairLocks(d.x, d.y);
     float inside = step(0.5, d.w);
     c = mix(c, uPal[E_HAIR_DEEP], smoothstep(0.55, 1.0, d.y) * 0.2);
+    // (in the shade of the edge it comes out from under)
+    c = mix(c, uPal[E_HAIR_DEEP], smoothstep(0.42, 0.24, d.y) * 0.55);
     c = mix(c, mix(uPal[E_HAIR_DEEP], uPal[E_HAIR_IN], smoothstep(0.35, 0.85, deep)), deep * 0.92);
     c = mix(c, uPal[E_HAIR_IN] * mix(1.0, 0.85, deep), inside * 0.8);
     gHairHi *= 1.0 - inside;
@@ -7021,14 +6987,14 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
 // The long hair parts into pointed locks toward its ends: > 0 past a lock's
 // edge (d.x across the sheet, d.y down it).
 float hairCut(vec4 d) {
-  float n = 11.0;
+  float n = 7.0;
   float k = d.x * n;
   float i = floor(k);
   float h = fract(sin(i * 12.9898 + 4.1) * 43758.5453);
   float x = abs(fract(k) - 0.5) * 2.0;
-  float end = 0.985 - 0.09 * h;
-  float depth = 0.16 + 0.1 * fract(h * 7.31);
-  return d.y - (end - depth * pow(x, 1.4));
+  float end = 0.99 - 0.13 * h;
+  float depth = 0.2 + 0.12 * fract(h * 7.31);
+  return d.y - (end - depth * pow(x, 1.6));
 }
 #endif
 `;

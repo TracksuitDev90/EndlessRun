@@ -204,6 +204,47 @@ def stroke(pts, radii):
     return q
 
 
+def curve(pts, n, extra=None):
+    """n points along a smooth curve through pts (and, eased along with them,
+    any numbers given for each of them)."""
+    from scipy.interpolate import CubicSpline, PchipInterpolator
+
+    pts = np.array(pts, float)
+    t = np.concatenate([[0], np.cumsum(norm(np.diff(pts, axis=0)))])
+    T = np.linspace(0, t[-1], n)
+    out = CubicSpline(t, pts)(T)
+    return out if extra is None else (out, PchipInterpolator(t, np.array(extra, float))(T))
+
+
+def ribbon(pts, radii, ups, flat):
+    """A stroke pressed flat: radii its half widths, ups which way it is thin
+    at each point (along that it is only flat of its width deep)."""
+    pts, radii, ups = np.array(pts, float), np.array(radii, float), np.array(ups, float)
+    segs = []
+    for i in range(len(pts) - 1):
+        L = max(np.linalg.norm(pts[i + 1] - pts[i]), 1e-9)
+        ax = (pts[i + 1] - pts[i]) / L
+        up = ups[i] + ups[i + 1]
+        up = up - ax * (up @ ax)
+        segs.append((pts[i], ax, L, up / max(np.linalg.norm(up), 1e-9), radii[i], radii[i + 1]))
+    m = radii.max()
+
+    def fn(p):
+        out = np.full(len(p), 9.0)
+        for a, ax, L, up, r0, r1 in segs:
+            q = p - a
+            t = np.clip(q @ ax / L, 0, 1)
+            w = q - (t * L)[:, None] * ax
+            h = w @ up
+            d = np.sqrt(np.maximum((w * w).sum(-1) - h * h, 0) + (h / flat) ** 2) - (r0 + (r1 - r0) * t)
+            out = np.minimum(out, d)
+        return out * flat
+
+    q = Prim(fn, pts.min(0) - m, pts.max(0) + m)
+    q.pts, q.radii, q.ups = pts, list(radii), ups
+    return q
+
+
 def round_box(c, half, r, R=None):
     c, half = V(*c), V(*half)
 
@@ -577,6 +618,36 @@ def head_garment(g):
     return g
 
 
+class HeadSpace:
+    """A head sculpted in a space of its own and set on the body at another
+    size: the point piv there sits at `at` on the body, everything round it
+    scaled. (The wayfarer's own is to_head and its like, above.)"""
+
+    def __init__(self, scale, piv, at):
+        self.scale, self.piv, self.at = scale, V(*piv), V(*at)
+
+    def to(self, p):
+        """The body's space to the head's."""
+        return (np.asarray(p, float) - self.at) / self.scale + self.piv
+
+    def place(self, q):
+        """...and back: where a point sculpted on the head sits on the body."""
+        return (np.asarray(q, float) - self.piv) * self.scale + self.at
+
+    def garment(self, g):
+        """Set a garment sculpted in head space on the body: its field, owners
+        and box are carried with the head (the owners' bones are still asked
+        for by where they are on the body); its detail coordinates stay in
+        head space, as sculpted."""
+        f, det, k = g.field, g.details, self.scale
+        small = lambda q: Prim(lambda p: k * q.fn(self.to(p)), self.place(q.lo), self.place(q.hi))
+        g.field = lambda p: k * f(self.to(p))
+        g.owners = [(small(q), w) for q, w in g.owners]
+        g.lo, g.hi = self.place(g.lo), self.place(g.hi)
+        g.details = lambda p, n, own: det(self.to(p), n, own)
+        return g
+
+
 def head_prims():
     # a young face: broad and round through the cheeks, a soft jaw that
     # tucks under into the neck, a small rounded chin
@@ -685,12 +756,15 @@ def lock_coords(p, own, locks, centre):
         f = h[np.arange(len(x)), j]
         o = P_[j] + f[:, None] * seg[j]
         ax = seg[j] / L[j][:, None]
-        up = o - c
+        flat = getattr(q, 'ups', None)
+        up = o - c if flat is None else flat[j] + f[:, None] * (flat[j + 1] - flat[j])
         up = up - ax * (up * ax).sum(1)[:, None]
         up /= np.maximum(norm(up), 1e-6)[:, None]
         w = x - o
-        ang = np.arctan2((w * np.cross(ax, up)).sum(1), (w * up).sum(1))
-        out[at] = np.stack([ang * float(np.max(q.radii)), s0[j] + f * L[j], (s0[j] + f * L[j]) / s0[-1]], 1)
+        side = (w * np.cross(ax, up)).sum(1)
+        # (a flat lock is combed straight across; a round one, round it)
+        across = np.arctan2(side, (w * up).sum(1)) * float(np.max(q.radii)) if flat is None else side
+        out[at] = np.stack([across, s0[j] + f * L[j], (s0[j] + f * L[j]) / s0[-1]], 1)
     return out
 
 
@@ -973,76 +1047,51 @@ def g_legs():
 BOOT_X = 0.09
 
 
-BOOT_COLLAR = (0.214, 0.3)
-SOLE_H = 0.05  # outsole and midsole  # collar height over the ankle, rise per metre toward the heel
+# His hiking boots, as they are on his card: tan suede cut mid-height round the
+# ankle, a rubber sole that's cut into lugs and climbs a little over the toe
+# and up the heel, a low panel all round against the mud, black laces, a loop
+# to pull them on by.
+def boot_guard(z):
+    """How far up from the sole the mud panel comes."""
+    return 0.012 + 0.02 * smooth(-0.13, -0.19, z) + 0.03 * smooth(0.02, 0.07, z)
 
 
-def collar_y(z):
-    return BOOT_COLLAR[0] + BOOT_COLLAR[1] * (z - 0.004)
+def boot_pattern():
+    import shoes as K
 
+    guard = lambda k, y, z: y - k.sole_top(z) - boot_guard(z)
+    # the vamp's joined to the quarters along a line down from the lacing
+    vamp = lambda y, z: z + 0.06 + 0.9 * (y - 0.075)
 
-def toe_lift(z):
-    return 0.028 * smooth(-0.08, -0.205, z) ** 2
+    def parts(k, u, y, z, out):
+        out = np.where((vamp(y, z) < 0), K.PART['panel'], out)
+        return np.where(guard(k, y, z) < 0, K.PART['toe'], out)
+
+    def carve(k, u, y, z):
+        return K.seam(guard(k, y, z), 0.0024) + K.seam(vamp(y, z), 0.0026)
+
+    def loop(k, u, y, z):
+        q = np.stack([np.abs(u) - 0.0075, np.abs(y - 0.186) - 0.017, np.abs(z - 0.066) - 0.001], 1)
+        return norm(np.maximum(q, 0)) + np.minimum(q.max(1), 0) - 0.003
+
+    return dict(
+        x=BOOT_X, toe=-0.205, heel=0.086, wide=0.98,
+        crown=[(-0.205, 0.074), (-0.178, 0.09), (-0.15, 0.094), (-0.12, 0.1), (-0.09, 0.114), (-0.062, 0.14), (-0.035, 0.165), (0.0, 0.155), (0.05, 0.125), (0.086, 0.115)], round=2.35,
+        ankle=dict(y=[0.03, 0.08, 0.12, 0.155, 0.19, 0.24], rx=[0.043, 0.041, 0.0395, 0.041, 0.043, 0.044], rz=[0.054, 0.052, 0.049, 0.049, 0.051, 0.052], cz=[0.028, 0.025, 0.02, 0.013, 0.01, 0.01]),
+        top=[(-0.06, 0.186), (-0.035, 0.178), (0.0, 0.164), (0.03, 0.167), (0.065, 0.182)], hole=0.0075, floor=0.12, pad=(0.0035, 0.011), blend=0.028,
+        sole=[(-0.205, 0.054), (-0.18, 0.046), (-0.14, 0.034), (-0.05, 0.032), (0.02, 0.036), (0.06, 0.044), (0.086, 0.05)],
+        ground=[(-0.205, 0.022), (-0.175, 0.009), (-0.14, 0.001), (-0.1, 0.0), (-0.04, 0.005), (0.0, 0.005), (0.02, 0.0), (0.065, 0.0), (0.086, 0.007)],
+        proud=(0.0025, 0.0065), line=(0.56, 0.0022), lugs=(0.034, 0.0065), edge=0.0035,
+        tongue=(0.207, -0.045, 0.022, 0.0042), lean=0.2,
+        stay={'at': (-0.128, 0.092), 'half': (0.008, 0.0155), 'wide': 0.0135, 'proud': 0.0024},
+        laces=(4, 0.0027), parts=parts, carve=carve, extra=loop, bend=(-0.1, 0.022), shin=(0.15, 0.2),
+    )
 
 
 def g_boots():
-    parts, owners = [], []
-    for s, L in SIDES:
-        bx = s * BOOT_X
+    import shoes as K
 
-        def sole_fn(p, bx=bx):
-            x, y, z = p[:, 0] - bx, p[:, 1], p[:, 2]
-            # footprint: an uneven capsule from heel (r 0.046) to toe (r 0.052)
-            px, py = np.abs(x), 0.045 - z
-            r1, r2, h = 0.054, 0.063, 0.195
-            b = (r1 - r2) / h
-            a = math.sqrt(1 - b * b)
-            k = -b * px + a * py
-            d2 = np.where(k < 0, np.sqrt(px ** 2 + py ** 2) - r1,
-                          np.where(k > a * h, np.sqrt(px ** 2 + (py - h) ** 2) - r2, a * px + b * py - r1))
-            yy = y - toe_lift(z)
-            r = 0.007
-            # (waisted along its middle, flared at the ground, cut into lugs
-            # all round its lower edge)
-            d2 = d2 + 0.0035 * np.exp(-((yy - 0.034) / 0.007) ** 2)
-            lug = np.maximum(np.sin((z + 0.004) * 2 * math.pi / 0.042), 0) ** 0.6
-            d2 = d2 + 0.0075 * lug * smooth(0.021, 0.014, yy)
-            wx, wy = d2 + r, np.abs(yy - SOLE_H / 2) - SOLE_H / 2 + r
-            return np.sqrt(np.maximum(wx, 0) ** 2 + np.maximum(wy, 0) ** 2) + np.minimum(np.maximum(wx, wy), 0) - r
-
-        sole = Prim(sole_fn, (bx - 0.07, -0.01, -0.245), (bx + 0.07, 0.07, 0.115))
-        foot = round_cone((bx, 0.084, 0.035), (bx, 0.07, -0.13), 0.054, 0.046)
-        toebox = ellipsoid((bx, 0.066, -0.152), (0.053, 0.037, 0.058))
-        instep = round_cone((bx, 0.072, -0.1), (bx, 0.135, -0.035), 0.046, 0.049)
-        heel = ellipsoid((bx, 0.07, 0.06), (0.05, 0.045, 0.03))
-        shaft_c = round_cone((bx, 0.09, 0.008), (bx, 0.25, 0.004), 0.054, 0.05)
-        shaft = Prim(lambda p, s_=shaft_c: smax(s_.fn(p), p[:, 1] - collar_y(p[:, 2]), 0.008), shaft_c.lo, shaft_c.hi)
-        collar = tilted_torus((bx, collar_y(0.004) + 0.006, 0.004), 0.047, 0.015, 1.06, BOOT_COLLAR[1])
-        tongue = round_box((bx, 0.195, -0.052), (0.023, 0.045, 0.01), 0.01, rot_x(-0.32))
-        hole = round_cone((bx, 0.15, 0.004), (bx, 0.32, 0.004), 0.04, 0.042)
-        # (the pull-tab standing up behind)
-        tab = tilted_torus((bx, collar_y(0.055) + 0.012, 0.06), 0.012, 0.005, 1.0, 0.0)
-        tab = round_box((bx, collar_y(0.055) + 0.012, 0.058), (0.009, 0.02, 0.0045), 0.0045)
-        parts.append((sole, foot, toebox, instep, heel, smin_prim(shaft, tab, 0.006), collar, tongue, hole))
-        low = along(lambda p: p[:, 2], [(-0.125, 'toe' + L), (-0.08, 'foot' + L)])
-        high = by_y([(0.18, 'foot' + L), (0.23, 'shin' + L)])
-        owners += [(sole, low), (foot, low), (toebox, low), (instep, low), (heel, rigid('foot' + L)), (shaft, high), (collar, high), (tongue, high)]
-
-    def field(p):
-        out = np.full(len(p), 1.0)
-        for sole, foot, toebox, instep, heel, shaft, collar, tongue, hole in parts:
-            d = smin(sole(p), foot(p), 0.015)
-            d = smin(d, toebox(p), 0.02)
-            d = smin(d, instep(p), 0.03)
-            d = smin(d, heel(p), 0.02)
-            d = smin(d, shaft(p), 0.035)
-            d = smin(d, collar(p), 0.012)
-            d = smin(d, tongue(p), 0.01)
-            d = smax(d, -hole(p), 0.006)
-            out = np.minimum(out, d)
-        return out
-
-    return Garment('boots', MAT['boot'], 0.0035, (-0.17, -0.012, -0.245), (0.17, 0.27, 0.13), field, owners, 3600, tau=0.012, outline=0.7)
+    return K.make_shoes(boot_pattern(), MAT['boot'], 0.0022, 4400, 0.62, 'boots')
 
 
 # His hands (tools/runner/hands.py): big and blunt-fingered, a bruiser's.
@@ -1506,7 +1555,7 @@ def export(garments, out_dir, mat_ids, rig, label='runner', script='build.py'):
     def sculpt(k):
         g = garments[k]
         t1 = time.time()
-        if g.name in kept and g.name not in sys.argv[1:] and hasattr(g, 'field'):
+        if g.name in kept and g.name not in sys.argv[1:] and hasattr(g, 'field') and not hasattr(g, 'add'):
             v, f = kept[g.name]
             # (joined up again where materials meet: see cut_materials)
             v, back = np.unique(v, axis=0, return_inverse=True)
@@ -1525,11 +1574,24 @@ def export(garments, out_dir, mat_ids, rig, label='runner', script='build.py'):
         det = g.details(v, n, own) if g.details else np.zeros((len(v), 4))
         if parts is not None:
             det[:, parts] = side
+        if hasattr(g, 'add'):
+            # (what's laid over it, meshed by hand: laces - points, normals,
+            # triangles, details)
+            v2, n2, f2, det2 = g.add
+            si2, sw2, own2 = skin_weights(g, v2)
+            f = np.concatenate([f, f2 + len(v)])
+            v, n, det = np.concatenate([v, v2]), np.concatenate([n, n2]), np.concatenate([det, det2])
+            si, sw, own = np.concatenate([si, si2]), np.concatenate([sw, sw2]), np.concatenate([own, own2])
+            mat = np.concatenate([mat, np.full(len(v2), g.mat)])
         return v, n, f, si, sw, own, det, mat, time.time() - t1
 
     for g, (v, n, f, si, sw, own, det, mat, took) in zip(garments, in_parallel(sculpt, len(garments))):
         P.append(v), N.append(n), F.append(f + base), M.append(mat), D.append(det), SI.append(si), SW.append(sw)
-        parts.append(dict(name=g.name, start=int(base), count=int(len(v)), outline=g.outline))
+        # (what's laid over it is a part of its own, more finely inked)
+        extra = len(g.add[0]) if hasattr(g, 'add') else 0
+        parts.append(dict(name=g.name, start=int(base), count=int(len(v)) - extra, outline=g.outline))
+        if extra:
+            parts.append(dict(name=g.name + '+', start=int(base) + int(len(v)) - extra, count=extra, outline=g.outline * 0.45))
         spans.append((base, base + len(v))), owns.append(own)
         base += len(v)
         print(f'  {g.name:7s} {len(v):6d} verts {len(f):6d} tris  {took:5.1f}s')
@@ -1596,7 +1658,7 @@ def build():
         armRest=r5(math.atan2(abs(J['foreR'][0] - J['armR'][0]), J['armR'][1] - J['foreR'][1])),
         collar=collar, hood=hood, cloth=stretch_colliders(cloth_colliders()), pouch=[r5(x) for x in J['pouch']], pouchLid=[r5(x) for x in J['pouchLid'] - J['pouch']],
         hair=[dict(name=k, dir=list(v / np.linalg.norm(v))) for k, v in HAIR_BONES.items()],
-        sockY=r5(sy(SOCK_Y)), shortsHem=r5(sy(SHORTS_HEM)), bootX=BOOT_X, bootCollar=list(BOOT_COLLAR), soleH=SOLE_H, torsoSeams=list(TORSO_SEAMS), sleeveSeams=list(SLEEVE_SEAMS), cuffU=CUFF_U,
+        sockY=r5(sy(SOCK_Y)), shortsHem=r5(sy(SHORTS_HEM)), bootX=BOOT_X, torsoSeams=list(TORSO_SEAMS), sleeveSeams=list(SLEEVE_SEAMS), cuffU=CUFF_U,
         # sculpt height -> stretched height, for what the game lays out by
         # the sculpt's heights (the cape's drape: outfit.js)
         stretch=[[r5(y), r5(sy(y))] for y in np.arange(0, 2.0001, 0.02)],

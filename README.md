@@ -1799,13 +1799,13 @@ Append to the URL:
   gallop, legs, tail, ears and mind take about 0.05 ms a frame; nothing she
   does allocates.
 - **One skinned runner and a cape.** The wayfarer is a single skinned mesh
-  and the cape one more, each with its ink hull — four draw calls, ~34k sculpted triangles plus ~9k for the cape. Legs are placed by IK, the body
+  and the cape one more, each with its ink hull — four draw calls, ~36k sculpted triangles plus ~9k for the cape. Legs are placed by IK, the body
   rides on spring follow-through, the cape is a 19×19 cloth simulation whose
   surface the GPU rebuilds from a 19×19 texture of particle positions (the
   only thing uploaded per frame), and the curls and hip pouch are springs;
   animation and simulation together take about half a millisecond on a
   desktop (see [The runners](#the-runners)). The explorer is the same four
-  draw calls (her body, ~39k triangles, and her hair: a 15×12 cloth), costs
+  draw calls (her body, ~41k triangles, and her hair: a 15×10 cloth), costs
   about half as much to simulate, and adds two draw calls for each thing
   flying out of her backpack while it's in the air (at most six). Each
   adds one more for dust while there's any in the air (his boots' puffs, her
@@ -2032,14 +2032,43 @@ are, their card and how to make them live in `characters.js`).
 
 | | Rowan, the wayfarer | Wren, the explorer | Alder, the elder | Bramble, the tumbler | Hazel, the skater | Birch, the samurai |
 |---|---|---|---|---|---|---|
-| Look | puffer, cargo shorts, hiking boots, an orange hooded cape | oversized rose sweater, charcoal shorts, chunky trainers, long vermilion hair, a backpack, her sketchbook | a flowing teal robe open over a sea-green under-robe, its hood down, wide bell sleeves, a brown sash; large orange spectacles, an enormously long nose, big ears, long white hair swept back; brown leggings and old cuffed boots; a long twisted walking stick | a short, bipedal brown rabbit, a faded cream muzzle, cheeks and chin, buck teeth, big round dark glasses; big ears pink inside, one upright and one drooping softly over, through a yellow bucket hat; a cream short-sleeved shirt, brown suspenders on brass clips, billowy rust trousers gathered at the ankles; big bare rabbit feet, a fluffy tail; an olive satchel slung across him | an oversized neon-lime tee, baggy black skate shorts piped in white, white crew socks with a little badge, white-and-grey skate shoes on cupsoles; box braids up in a high ponytail through a cuff of her own hair, falling to her shoulder blades, a few left down to frame her face; small gold hoops, thin bracelets; her board — a purple deck, lime chevrons underneath | a near-black training kimono crossed left over right in a deep V, wide sleeves to past the elbow; a reddish-brown obi knotted at the front, its two long ends hanging; loose charcoal hakama, pleated, gathered round his lower shins; his forearms bound in reddish-brown wraps; barefoot on big clawed paws; ivory fur, charcoal stripes, golden eyes under a scowling brow, a cheetah's dark tear lines, a dusty-rose nose, long pale whiskers, round ears; a long thick striped tail; a katana in a black lacquered scabbard through the obi at his left hip |
-| Build | a tall bruiser, ~1.73 m to the top of his hair: long legs, a long torso, his head small for his frame | slight, about five heads tall, ~1.64 m to the top of her bun | the tallest: ~2.0 m and eight heads tall stood up straight — which he never is: bent at the waist, he still tops 1.8 m; rail thin | the smallest by far: ~1.1 m to the crown of his hat (~1.35 m to the tip of his upright ear), about five heads tall, compact and a little rounded, short legs on big feet | slim and athletic, about six and a half heads tall, ~1.66 m to the crown (her ponytail rises over it), a round young face, stood a board's height (~10 cm) up off the road | the tallest who stands up straight: ~1.9 m to his crown, his round ears nearer 2 m; about seven and a half heads tall, broad through the shoulders, heavy in the forearm and the calf, long in the leg |
-| Simulated | the cape (19×19 cloth), a puff of dust off every push-off | her long hair (15×12 cloth), the bun, fringe and side locks on springs, the backpack bouncing, things spilling out of it, dust off her slides | his long, full beard (11×16 cloth), the skirt of his robe (19×11) and of the under-robe under it (15×10); the bell sleeves, his wisps and brows on springs; his stick planted in the road, his arm solved to reach it; dust off its tip, and now and then a poof of sparks off its knob in the colours of his gems | no sheets: his ears on springs (laid back by the headwind, the floppy one bouncing through its droop, twitching), his hat's brim, his tail wagging in quick flicks, his satchel bouncing on his hip and its flap lifting; whiskers; what he floats on (an umbrella, a balloon, a dandelion), dandelion seeds and dust | no sheets: her braids one by one (twelve in the ponytail, four framing her face — each a chain of bones swung by a little rope of particles, each with its own weight, drag, stiffness and flutter, so they part and swing on their own); her tee's hem on four springs, rippling in the wind; her hoops; the board, a body of its own under her feet; dust off her pushes and landings | no sheets: his tail and the obi's two hanging ends on ropes of particles (the tail held in a hunting cat's curve, firm at its root and loose at its tip), his ears on springs and twitching; the sword on a bone of its own, in its scabbard, his hand or anywhere between; dust off his sprint, landings and dashes |
+| Look | puffer, cargo shorts, hiking boots, an orange hooded cape | a loose rose sweater, charcoal shorts, slim cream-and-grey trainers, long vermilion hair, half of it up in a topknot, a backpack, her sketchbook | a flowing teal robe open over a sea-green under-robe, its hood down, wide bell sleeves, a brown sash; large orange spectacles, an enormously long nose, big ears, long white hair swept back; brown leggings and old soft shoes, strapped across; a long twisted walking stick | a short, bipedal brown rabbit, a faded cream muzzle, cheeks and chin, buck teeth, big round dark glasses; big ears pink inside, one upright and one drooping softly over, through a yellow bucket hat; a cream short-sleeved shirt, brown suspenders on brass clips, billowy rust trousers gathered at the ankles; big bare rabbit feet, a fluffy tail; an olive satchel slung across him | an oversized neon-lime tee, baggy black skate shorts piped in white, white crew socks with a little badge, slim white skate shoes; box braids up in a high ponytail through a cuff of her own hair, falling to her shoulder blades, one left down either side to frame her face; small gold hoops, thin bracelets; her board — a purple deck, lime chevrons underneath | a near-black training kimono crossed left over right in a deep V, wide sleeves to past the elbow; a reddish-brown obi knotted at the front, its two long ends hanging; loose charcoal hakama, pleated, gathered round his lower shins; his forearms bound in reddish-brown wraps; barefoot on big clawed paws; ivory fur, charcoal stripes, golden eyes under a scowling brow, a cheetah's dark tear lines, a dusty-rose nose, long pale whiskers, round ears; a long thick striped tail; a katana in a black lacquered scabbard through the obi at his left hip |
+| Build | a tall bruiser, ~1.73 m to the top of his hair: long legs, a long torso, his head small for his frame | slender and athletic, narrow through the shoulders, ~1.64 m to the top of her topknot | the tallest: ~2.0 m and eight heads tall stood up straight — which he never is: bent at the waist, he still tops 1.8 m; rail thin | the smallest by far: ~1.1 m to the crown of his hat (~1.35 m to the tip of his upright ear), about five heads tall, compact and a little rounded, short legs on big feet | slim and athletic, about six heads tall, ~1.66 m to the crown (her ponytail rises over it), a round young face, stood a board's height (~10 cm) up off the road | the tallest who stands up straight: ~1.9 m to his crown, his round ears nearer 2 m; about seven and a half heads tall, broad through the shoulders, heavy in the forearm and the calf, long in the leg |
+| Simulated | the cape (19×19 cloth), a puff of dust off every push-off | her long hair (15×10 cloth), the topknot, fringe and side locks on springs, the backpack bouncing, things spilling out of it, dust off her slides | his long, full beard (11×16 cloth), the skirt of his robe (19×11) and of the under-robe under it (15×10); the bell sleeves, his wisps and brows on springs; his stick planted in the road, his arm solved to reach it; dust off its tip, and now and then a poof of sparks off its knob in the colours of his gems | no sheets: his ears on springs (laid back by the headwind, the floppy one bouncing through its droop, twitching), his hat's brim, his tail wagging in quick flicks, his satchel bouncing on his hip and its flap lifting; whiskers; what he floats on (an umbrella, a balloon, a dandelion), dandelion seeds and dust | no sheets: her braids one by one (twelve in the ponytail, two framing her face — each a chain of bones swung by a little rope of particles, each with its own weight, drag, stiffness and flutter, so they part and swing on their own); her tee's hem on four springs, rippling in the wind; her hoops; the board, a body of its own under her feet; dust off her pushes and landings | no sheets: his tail and the obi's two hanging ends on ropes of particles (the tail held in a hunting cat's curve, firm at its root and loose at its tip), his ears on springs and twitching; the sword on a bone of its own, in its scabbard, his hand or anywhere between; dust off his sprint, landings and dashes |
 | Lanes | spring 32/s, a steady lean | spring 40/s — snappier — a side-skip with a hop, arms out, a deeper lean | spring 34/s: he plants his stick on the far side and shoves himself off it, a hop, his free hand flung out | spring 38/s: a quick sideways hop, knees tucked, arms out | spring 30/s: a carve, the board leaning hard into it — out over her toes turning right, back on her heels turning left | spring 46/s, the quickest of all: a flash step — a low, wide lunge across, the leg behind stretched long, the leading arm sweeping through (drawn: a cut) — and up out of it through a recovery step |
 | Jump | a plain arc; a stride leap, arms out like wings | the same apex and airtime, popped quicker and hung at the top; a split leap, a tucked back flip, a corkscrew twist or a front handspring | the plain arc, and two vaults: off the stick planted ahead, his knees tucked up as it sweeps back under him — or now and then a pole vault, up into a wobbly handstand right on top of it and over | the highest of all by far, and a little longer in the air (2.8 m up to the others' 1.6, 0.72 s to their 0.64); a rabbit's bound stretched out flat and twisted side-on, a long float down (just over a second) hanging from something out of his satchel that floats away when he lets it go, or a webster side flip, done side-on — he snaps round to face across the road and flips over head first down it — each to a side picked at random | the same airtime but higher (1.9 m: her board has to clear things too); an ollie, knees tucked right up and the board stuck to her feet, a kickflip or a heelflip, the board turning a whole flip under her as her feet lift out of its way | everyone's apex and airtime, but up it fast, hanging at the top, coming down hard; a whirl about himself (drawn: a full circle of the blade), a tucked front flip (drawn: coming down in an overhead cut), a flying lunge (drawn: the sword up in both hands and down as he lands) or a butterfly twist, laid out flat — each trailing water |
 | Landing | a stomp: a slow, heavy bounce, deep into his knees and back up once; a ring of dust, a thud through the camera | on springs: a quick crouch, then bouncing up onto her toes, arms flicking out, and a smaller bounce after | frail: the stick comes down first and takes his weight; his knees buckle deep and he wobbles back up in a couple of bounces | a precision landing on springs: down onto the balls of his big feet, arms swung forward, and straight back up onto his toes, ears bouncing | deep into her knees on the board, arms swung down, and back up; a puff of dust off the wheels | heavy: deep into his knees, arms swept down and out, a thud through the camera, a ring of dust off a hard one; deeper still out of the flip and the lunge, an arm thrown down toward the road |
 | Slide | feet first, leaning back | a baseball slide on her hip, leading with the other leg each time, the sketchbook held up out of the dirt; often a cloud of dust | a squat right down on his heels, folded over his knees, dragging his stick behind him like a skid in a trail of dust | a dive roll: arms reaching for the road, tucked into a ball, over once and up into a crouch, in a little cloud of dust | ducked right down on the board, folded over her knees, her front hand on its rail and the back arm up behind | an iai crouch: low on his back knee, his front knee deep, his chin up, his hand on the hilt — and now and then he draws rising out of it |
 | Run | a bruiser's charge: hunched, head down, crouched low on bent knees, stomping along wide-footed with the knees driven high, rocking side to side, the elbows out and the arms pumping round in big loops | a quicker, lighter, narrower one, more lean, less bounce | a quick, short-stepping, shuffling hobble, toes out, bent double, limping on his bad left leg and lurching onto his stick as it strikes the road every stride, his free hand in the small of his back — though now and then he swings it up onto his shoulder and just walks | two, and every few seconds he changes from one to the other: bolt upright with his head thrown back and his fists pumping at his chest on quick little steps; or flung forward, arms swinging long and straight, in big bounding strides | she rides: side-on, never still — carving in a long slow S, the whole of her leaning out from the wheels over her toes and back on her heels, drifting across her lane, hips leading and chest, head and loose arms following on behind; pumping, shifting her weight, in one of three moods — and every few seconds she turns her front foot down the board and pushes off the road, hard, two or three times | a big cat's sprint: low and driving, the heel kicked high and the knee driven through, his head level and still, his right arm pumping and his left hand on his scabbard; and now and then the sword drawn on the run and carried trailing low behind him, his left arm pumping, until he flicks it clean and slides it home |
+
+### Shoes
+
+The five who wear shoes - Rowan, Wren, Alder, Hazel and Reed - have them from
+one shoemaker (`tools/runner/shoes.py`), each cut to a pattern of their own
+off their sheet. A shoe's made as a shoe is: round a last, the outline of a
+foot - straighter down the inside, widest at the ball, drawn in at the waist,
+narrow at the heel. The sole stands proud of that by a few millimetres; the
+upper rises off it and rounds over to a ridge that's low over the toes and
+climbs the instep; an ankle stands up out of the back, cut off along its
+topline and hollow, so a foot goes down into it; and there's a tongue, the
+stays either side of it, and laces laid from eyelet to eyelet (thin tubes,
+with an ink line of their own, finer than the rest). Toe caps, welts, heel
+counters and panels are layers with edges, and the mesh is cut along them, so
+they stay crisp however few triangles there are - about four and a half
+thousand a pair.
+
+- **Rowan's** are tan mid-cut hiking boots on a lugged plum sole with a heel
+  to it, a pull tab up the back.
+- **Wren's** are slim low trainers, cream with grey toes and heels, on a
+  pale sole with a dark tread.
+- **Alder's** are old soft brown leather, low and close to the foot, strapped
+  across the instep and round the ankle.
+- **Hazel's** are white skate shoes, low and flat.
+- **Reed's** are rubber boots to mid-calf, creased at the ankle, a toe cap and
+  a lugged heel, muddy at the foot. The legs of his bibs are tucked down into
+  them, gathering at the rim and blousing a little over it as they are on his
+  sheet, and nothing of them comes through the boot
+  (`tools/runner/fisher_check.py` checks it).
 
 ### Hands
 
@@ -2144,24 +2173,28 @@ legs, the pitcher plant hops and splashes. That pick is remembered too.
 
 `tools/runner/explorer.py` sculpts her to her reference sheet the same way
 `build.py` sculpts him (it borrows its primitives, meshing, skinning and
-export): about five heads tall, the head big and round with huge green eyes
+export): a slender, athletic girl, her head a little big for her as her sheet
+has it, with huge green eyes
 (drawn by the shader: a gold ring round the pupil, two catch-lights, a heavy
 upper lash line flicking out at the corner, thick brows lifting toward the
-middle); a close cap of hair under a messy bun with wisps escaping it, a
-fringe falling to her brows in fine points (a mesh of its own, drawn with a
+middle); her hair half up, combed back off her brow and temples to a coiled
+topknot at the back of her crown with a few short tufts springing out of it,
+the rest falling close behind her ears; a fringe parted and swept aside in
+fine points (a mesh of its own, drawn with a
 finer ink line, so its points lie light over her forehead) and a lock either
-side framing her face; an oversized rose sweater with a peach band across the chest and round
-the upper sleeves, ribbed collar and hem, its sleeves shoved up past the
-elbows into bunched rolls; the hem of a peach tee under it; charcoal shorts
-with a rolled hem and pockets; long thin legs with a plaster on her right
-knee; pink socks slouched in rolls over chunky cream trainers with grey
-panels, heel counters and laces; a small grey backpack (zips round its lid
+side framing her face; a rose sweater, loose but light, sloping off narrow
+shoulders, with a peach band across the chest and round
+the upper sleeves, ribbed collar and hem, its slim sleeves shoved up past the
+elbows into a few soft rolls; the hem of a peach tee under it; charcoal shorts
+with a rolled hem and pockets; long slim legs with a plaster on her right
+knee; pink socks slouched in rolls over slim cream trainers with grey
+toes, heel counters and laces ([her shoes](#shoes)); a small grey backpack (zips round its lid
 and front pocket, a mesh bottle pocket) on webbing straps with buckles at the
 chest; and her green spiral sketchbook, a doodled cat on its cover, gripped in
 her right hand.
 
 **Her hair is simulated the way his cape is** (`cloth.js`, the same solver):
-a sheet growing from under the bun round the back of her head, its roots
+a sheet growing from under the hair she's put up, round the back of her head, its roots
 pinned to the head, the rows over her scalp leashed to it and the rest free,
 kept off her head, neck, shoulders, arms, sweater and backpack by their own
 volumes. It's lighter in the air than wool and quicker to answer every push:
@@ -2180,9 +2213,9 @@ of the hair is. Toward the ends the partings draw to the notches between the
 cut's points, so the colours and the points agree; one narrow lock tapers away
 beneath its neighbours and two pairs merge. The pattern lives on the sheet's
 own grid (and on the sculpted hair's rest positions), so it rides every swing,
-bounce and gust exactly. The bun is shaded the same way in three broad coils
+bounce and gust exactly. The topknot is shaded the same way in broad coils
 that curl round it with its twist, and the fringe, the face-framing locks and
-the hair drawn up into the knot carry it more lightly. The bun, the fringe and
+the hair drawn up into the knot carry it more lightly. The knot, the fringe and
 the two face-framing locks bounce on their own springs. Her hair keeps its
 colour through Hell's drain, as his cape does.
 
@@ -2249,7 +2282,7 @@ back up out of it onto her toes — a little stretch, chin up, arms flicking up
 and out — then a smaller dip and a smaller bounce as it rings out.
 
 Her simulation costs about half his per frame (the hair grid is smaller than
-the cape's); her mesh is about 36k triangles to his 28k (her hands
+the cape's); her mesh is about 41k triangles to his 36k (her hands
 alone, fingers and all, about 7k).
 
 To change a runner, edit their script and regenerate (about 15, 35, 65, 85,
@@ -2332,8 +2365,8 @@ shapes blend. Proportions follow the reference illustration: about six heads
 tall (the head and hair are sculpted in their own space and placed scaled,
 seated low on a short neck), the head broad enough — about 0.45 of the padded
 shoulders' width — to hold its own against the puffer, knee a little under a
-third of the height, high socks and chunky
-mid-cut hiking boots with a thick sole and a collar that dips at the front.
+third of the height, high socks and mid-cut hiking boots ([his
+shoes](#shoes)).
 The face is young and broad — full cheeks, a soft jaw that tucks under into
 the neck, a small rounded chin, the eyes sitting low in the head the way a
 child's do — and the puffer's padded stand-up collar, open at the throat over
@@ -2523,8 +2556,9 @@ blotches and streaks — open down the front over a sea-green under-robe (its
 edge turned back along the V), its hood down in bunched folds on his back,
 its wide bell sleeves cut on a slant so they hang in a long point; a brown
 sash wound round under his belly and knotted at his hip, its ends hanging;
-brown leggings and old soft boots with long rounded toes and turned-down
-cuffs. In his right fist is his walking stick: long, gnarled and twisted,
+brown leggings and old soft leather shoes, low and shaped to the foot, straps
+crossing over the instep and wound round the ankle ([his shoes](#shoes)). In
+his right fist is his walking stick: long, gnarled and twisted,
 kinking this way and that, its grain spiralling round it, a knotted knob at
 the top, dark with the road's dirt at its foot and worn pale where he holds
 it. His card on the title screen is cut from the sheet's front view.
@@ -2669,7 +2703,7 @@ Through Hell's drain his robe and his orange spectacles keep their colour.
 His simulation costs the most of the runners per frame (three sheets - the
 beard larger than Wren's hair, the robe's skirt and the under-robe's; the
 arms' solves are a handful of vector sums), still well under a millisecond;
-his mesh is about 32k triangles.
+his mesh is about 38k triangles.
 
 ### The bunny
 
@@ -2833,16 +2867,18 @@ triangles; his simulation costs a handful of springs.
 
 `tools/runner/skater.py` sculpts her to her reference sheet
 (`tools/characters/skater-sheet.jpg`) with `build.py`'s kit, as the others are:
-a young woman, slim and athletic, about six and a half heads tall and ~1.66 m
-to her crown, with natural, youthful proportions — long in the leg, the ankle
-lifted on platform soles. Warm deep-brown skin (a shade deeper in its
+a young woman, slim and athletic, about six heads tall and ~1.66 m
+to her crown, with natural, youthful proportions — long in the leg, narrow
+in the shoulder, her head big enough for the rest of her (it's sculpted in a
+space of its own and placed scaled, as the others' are). Warm deep-brown skin (a shade deeper in its
 hollows, a soft sheen up high on the cheekbones and down the bridge of the
 nose, a warm blush over the cheeks; the face takes the light softly, not in
 hard-edged shadow); a young face, a soft oval — full cheeks up high, the jaw
 running down from under each ear in one rounded curve to a small rounded chin
 (no angle flaring out under the ear), a small soft nose and full lips in low
 relief, sitting close over the face rather than jutting past the chin — on a
-slender neck, meshed finely enough that its outline stays a smooth curve. The face is kept smooth (no sockets cut for the
+slender neck, short enough to carry the head close over her shoulders and
+flaring into them at its foot, meshed finely enough that its outline stays a smooth curve. The face is kept smooth (no sockets cut for the
 eyes: creases there catch the ink outline and read as lines down the
 cheeks), and its ink line is finer than the rest of her. The shader draws the
 rest of her face: big almond-shaped eyes, their outer corners lifted, warm
@@ -2855,10 +2891,10 @@ an arch two-thirds of the way out and falling to a fine tail; rosy-brown
 lips. Her box braids are drawn up from the hairline
 all round into a high ponytail on her crown — the cap of them is sculpted,
 each braid raised over her scalp and plaited (the shader), the parts between
-them showing — through a cuff of her own hair wound round, and twelve braids spring up out of it in a
-loose round bundle, arc back over her head and fall to her shoulder blades
+them showing — through a cuff of her own hair wound round, and twelve thick braids spring up out of it in a
+close round bundle, arc back over her head and fall to her shoulder blades
 (they used to reach below her seat: in motion that much hair swung wider
-than she is and took the eye off her riding); four more are left down, two
+than she is and took the eye off her riding); two more are left down, one
 either side, framing her face from the temples, past her cheeks to just
 over the front of her shoulders. Small gold hoops hang from her lobes; a few thin gold bracelets
 are loose round her wrists. Her oversized neon-lime tee hangs loose from
@@ -2867,17 +2903,14 @@ a dress) — cloth hanging off her, close over her chest and back and falling
 fairly straight to the hem rather than rounding out like a shell — its wide
 sleeves to the elbow, sitting near the arm with some slack all round, soft
 folds hanging from the chest (wider and deeper toward the hem), a fold
-dragging down from each armpit, a ribbed crew collar sitting round the base
-of her neck, stitched hems. Baggy
+dragging down from each armpit, a flat ribbed crew collar round the base
+of her neck, dipping at her throat, stitched hems. Baggy
 black skate shorts to just over the knee, wide in the leg, piped in white
 down the outside of each leg and round its hem; white crew socks to
-mid-calf, ribbed, a little blue-and-red square badge on the outside; sleek
-white-and-grey mid-cut skate shoes, her size (~26.5 cm, the heel just behind the
-ankle, the toe well out in front) — a cupsole grooved all round with some
-height to it (2.6 cm and flat, not a platform), narrower at the heel than across the
-ball, an upper close round her foot, low over the toes and rising up the
-instep under a grey suede toe cap and heel counter, laces criss-crossing up
-the front, a padded collar round the ankle. Her card is cut
+mid-calf, ribbed, a little blue-and-red square badge on the outside; slim
+white skate shoes, her size (~26.5 cm), low over the toes on a flat ribbed
+sole (a skate shoe's, not her sheet's platform), pale grey at the toe and the
+heel ([her shoes](#shoes)). Her card is cut
 from the sheet's front view (a brand mark on the shorts painted out first:
 her sculpt has none). Through Hell's drain her tee keeps its colour (and her
 board's graphic).

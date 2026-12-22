@@ -4,7 +4,7 @@
 Samples the surface of each inner garment (its field's zero set, on a grid)
 and reports the points that lie outside the cloth of the garment that
 should cover them there - the jacket over the tee, the bib and the
-trousers; the trousers over the boots' shafts. Run from the repository
+trousers; the boots' shafts over the trouser legs tucked into them. Run from the repository
 root: python3 tools/runner/fisher_check.py
 """
 
@@ -36,6 +36,14 @@ def main():
         p = p[covered(p)]
         bad = p[outer(p) > -T]
         print(f'{name} through the jacket: {len(bad)} of {len(p)}', np.round(bad[:6], 3).tolist())
+    # (a boot's shaft: an ellipse round the shin at every height)
+    A = F.boot_pattern()['ankle']
+    p = surface_points(tr, 0.004)
+    p = p[p[:, 1] < F.BOOT_TOP - 0.006]
+    at = lambda k: np.interp(p[:, 1], A['y'], A[k])
+    out = np.hypot((np.abs(p[:, 0]) - F.BOOT_X) / at('rx'), (p[:, 2] - at('cz')) / at('rz'))
+    bad = p[out > 1]
+    print(f'trousers through the boots: {len(bad)} of {len(p)} (closest {out.max():.2f} of the way out)', np.round(bad[:6], 3).tolist())
 
 if __name__ == '__main__':
     main()

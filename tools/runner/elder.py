@@ -740,8 +740,6 @@ def g_sash():
 # --------------------------------------------------------------------------------
 
 BOOT_X = 0.082
-BOOT_CUFF = 0.17  # where the turned-down cuff sits
-SOLE_H = 0.03
 
 
 def g_legs():
@@ -769,61 +767,41 @@ def g_legs():
     return Garment('legs', MAT['legs'], 0.0036, (-0.16, 0.08, -0.12), (0.16, 1.1, 0.12), field, owners, 1200, tau=0.012, outline=0.75)
 
 
+# His old shoes, as on his card: soft brown leather worn long and low, on a thin
+# sole with a little heel, cloth wound round his ankles above them and a strap
+# over the instep.
+def boot_pattern():
+    import shoes as K
+
+    def wound(k, u, y, z):
+        # the cloth round his ankle, slipped down into slanting rolls
+        a = np.arctan2(u, z)
+        h = y + 0.007 * np.sin(a + 0.6) + 0.004 * np.sin(2 * a + 1.0)
+        roll = np.abs(np.sin(np.pi * (h - 0.098) / 0.031)) ** 0.7
+        soft = 0.0022 * np.sin(z * 90 + u * 35) * smooth(-0.15, -0.09, z) * smooth(-0.02, -0.05, z)
+        return -0.007 * (roll - 0.25) * smooth(0.092, 0.108, y) + soft
+
+    def straps(k, u, y, z):
+        d = k.upper(u, y, z) - 0.0024
+        a = np.abs((y - 0.08) * 0.45 + (z + 0.05) * 0.89 - 0.25 * u) - 0.0062
+        b = np.abs((y - 0.105) * 0.94 - (z - 0.02) * 0.34 - u * 0.12) - 0.0055
+        return smax(d, np.minimum(a, b), 0.0015)
+
+    return dict(
+        x=BOOT_X, toe=-0.198, heel=0.068, wide=0.95,
+        crown=[(-0.198, 0.044), (-0.175, 0.055), (-0.145, 0.058), (-0.11, 0.063), (-0.08, 0.076), (-0.05, 0.098), (-0.025, 0.115), (0.0, 0.11), (0.068, 0.085)], round=2.2, tilt=0.12,
+        ankle=dict(y=[0.02, 0.06, 0.1, 0.14, 0.18, 0.24], rx=[0.036, 0.0345, 0.0335, 0.034, 0.0355, 0.036], rz=[0.046, 0.043, 0.039, 0.038, 0.0395, 0.04], cz=[0.022, 0.02, 0.014, 0.009, 0.007, 0.007]),
+        top=[(-0.06, 0.182), (-0.03, 0.178), (0.0, 0.172), (0.05, 0.184)], hole=0.006, floor=0.1, blend=0.03, carve=wound, extra=straps,
+        sole=[(-0.198, 0.023), (-0.17, 0.017), (-0.12, 0.012), (-0.02, 0.014), (0.01, 0.02), (0.068, 0.022)],
+        ground=[(-0.198, 0.012), (-0.165, 0.003), (-0.13, 0.0), (-0.04, 0.0), (-0.006, 0.008), (0.002, 0.008), (0.006, 0.0), (0.068, 0.0)],
+        proud=(0.003, 0.0025), line=(2.0, 0.0), edge=0.003, bend=(-0.098, 0.022), shin=(0.11, 0.16),
+    )
+
+
 def g_boots():
-    """Old soft leather boots: a long rounded toe turned up a touch, a thin
-    worn sole and low heel, the shaft rising to the ankle and its top turned
-    down in a loose cuff; a strap over the instep."""
-    parts, owners = [], []
-    for s, L in SIDES:
-        bx = s * BOOT_X
+    import shoes as K
 
-        def sole_fn(p, bx=bx):
-            x, y, z = p[:, 0] - bx, p[:, 1], p[:, 2]
-            px, py = np.abs(x), 0.06 - z
-            r1, r2, h = 0.044, 0.05, 0.215
-            b = (r1 - r2) / h
-            a = math.sqrt(1 - b * b)
-            k = -b * px + a * py
-            d2 = np.where(k < 0, np.sqrt(px ** 2 + py ** 2) - r1, np.where(k > a * h, np.sqrt(px ** 2 + (py - h) ** 2) - r2, a * px + b * py - r1))
-            yy = y - 0.035 * smooth(-0.1, -0.2, z) ** 2
-            r = 0.008
-            wx, wy = d2 + r, np.abs(yy - SOLE_H / 2) - SOLE_H / 2 + r
-            return np.sqrt(np.maximum(wx, 0) ** 2 + np.maximum(wy, 0) ** 2) + np.minimum(np.maximum(wx, wy), 0) - r
-
-        sole = Prim(sole_fn, (bx - 0.065, -0.01, -0.22), (bx + 0.065, 0.08, 0.12))
-        foot = round_cone((bx, 0.07, 0.03), (bx, 0.058, -0.12), 0.047, 0.04)
-        toebox = ellipsoid((bx, 0.058, -0.15), (0.046, 0.034, 0.058), rot_x(0.12))
-        instep = round_cone((bx, 0.065, -0.09), (bx, 0.11, -0.02), 0.04, 0.042)
-        heel = ellipsoid((bx, 0.07, 0.04), (0.044, 0.05, 0.034))
-        shaft = round_cone((bx, 0.07, 0.006), (bx, BOOT_CUFF, 0.006), 0.046, 0.041)
-        # the turned-down cuff: a loose roll, a little lower at the front
-        cuff = torus_axis((bx, BOOT_CUFF - 0.008, 0.008), (0, 1, 0.25), 0.044, 0.016)
-        hole = round_cone((bx, 0.1, 0.006), (bx, 0.3, 0.006), 0.032, 0.032)
-        strap = torus_axis((bx, 0.082, -0.045), (0, 0.8, -0.6), 0.04, 0.006)
-        parts.append((sole, foot, toebox, instep, heel, shaft, cuff, hole, strap))
-        low = along(lambda p: p[:, 2], [(-0.12, 'toe' + L), (-0.075, 'foot' + L)])
-        up = by_y([(0.12, 'foot' + L), (0.17, 'shin' + L)])
-        owners += [(sole, low), (foot, low), (toebox, low), (instep, low), (heel, rigid('foot' + L)), (shaft, up), (cuff, up), (strap, rigid('foot' + L))]
-
-    def field(p):
-        out = np.full(len(p), 1.0)
-        for sole, foot, toebox, instep, heel, shaft, cuff, hole, strap in parts:
-            d = smin(sole(p), foot(p), 0.016)
-            d = smin(d, toebox(p), 0.024)
-            d = smin(d, instep(p), 0.03)
-            d = smin(d, heel(p), 0.02)
-            d = smin(d, shaft(p), 0.03)
-            d = smin(d, cuff(p), 0.01)
-            d = smin(d, strap(p), 0.004)
-            d = smax(d, -hole(p), 0.006)
-            out = np.minimum(out, d)
-        return out
-
-    def details(p, n, own):
-        # x: on the cuff, y: on the strap
-        return np.stack([own[:, 6] + own[:, 14], own[:, 7] + own[:, 15], np.zeros(len(p)), np.zeros(len(p))], 1)
-
-    return Garment('boots', MAT['boot'], 0.0032, (-0.16, -0.012, -0.24), (0.16, 0.22, 0.13), field, owners, 2400, tau=0.012, details=details, outline=0.75)
+    return K.make_shoes(boot_pattern(), MAT['boot'], 0.0022, 3200, 0.62, 'boots')
 
 
 def g_hand(s, L):
@@ -980,7 +958,7 @@ def build():
         skirt=dict(y=SKIRT_TOP, w=0.142, back=0.118, front=0.15, z=-0.01, colliders=skirt_colliders()),
         staff=dict(STAFF, gripAt=[round(float(x), 5) for x in A]),
         hands=[HANDS['L'].rig(), HANDS['R'].rig()],
-        bootX=BOOT_X, bootCuff=BOOT_CUFF, soleH=SOLE_H, sashY=SASH_Y, glasses=dict(GLASSES, half=list(GLASSES['half'])),
+        bootX=BOOT_X, sashY=SASH_Y, glasses=dict(GLASSES, half=list(GLASSES['half'])),
     )
     B.export(garments, OUT, MAT, rig, 'elder', 'elder.py')
     print(f'elder: {time.time() - t0:.1f}s')

@@ -397,7 +397,7 @@ export class Fisher extends Player {
     const R = this.rig;
     const rig = [
       new THREE.Vector4(R.eye[0], R.eye[1], -0.088, R.mouth[0]),
-      new THREE.Vector4(R.bib.top, R.bib.half, R.bootX, R.soleH),
+      new THREE.Vector4(R.bib.top, R.bib.half, 0, 0),
       new THREE.Vector4(R.jacket.hem, R.jacket.cuff, R.tank.half, R.trousers.hem),
     ];
     // (uFish: how the catch on his line is marked; see CATCHES)

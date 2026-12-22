@@ -6,14 +6,14 @@ garment one signed-distance field of volumes blended smoothly into each
 other, polygonised, skinned by which volume owns each point, linework drawn
 by the game's character shader) to her reference sheet
 (tools/characters/skater-sheet.jpg): a young Black woman, slim and athletic,
-about seven heads tall, warm deep-brown skin, an oval face with a defined
+about six heads tall, warm deep-brown skin, an oval face with a defined
 jaw, full lips, a small nose and big almond-shaped dark eyes under thick
 brows; box braids gathered into a high ponytail that falls to her shoulder
 blades (shorter than her sheet's, which fall past her waist: that much hair
-swung wider than she is in motion), a few left down either side to frame her
+swung wider than she is in motion), one left down either side to frame her
 face; small gold hoops and a few thin bracelets; an oversized neon-lime tee;
 baggy black skate shorts piped in white; white crew socks; white-and-grey
-skate shoes on cupsoles - and her skateboard.
+skate shoes, slim and flat (shoes.py) - and her skateboard.
 
 Two things here aren't sculpted as fields:
 
@@ -52,10 +52,10 @@ OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'skater')
 SIDES = [(-1, 'L'), (1, 'R')]
 
 # --------------------------------------------------------------------------------
-# rig: the game's skeleton, proportioned to her sheet - about seven heads to
+# rig: the game's skeleton, proportioned to her sheet - about six heads to
 # the crown (1.66 m; the ponytail rises over it), the knee at 0.45 m, long
-# legs, the ankle lifted on platform soles. The arms are bound a little out so
-# the wide sleeves are modelled clear of the tee.
+# legs. The arms are bound a little out so the wide sleeves are modelled clear
+# of the tee.
 # --------------------------------------------------------------------------------
 
 HIP_Y = 0.935
@@ -64,31 +64,41 @@ THIGH = 0.41
 SHIN = 0.337
 TOE = (0.066, 0.122)
 CHEST_Y = 1.17
-SHOULDER = (0.158, 1.272)
+SHOULDER = (0.138, 1.264)
 UPPER_ARM = 0.268
 FOREARM = 0.232
 ARM_REST = 0.3
 NECK_Y = 1.345
-HEAD_Y = 1.425
+# the middle of her tee's collar, how far out it is and how far it's tipped
+# forward (its rise per metre back): her neck flares out to meet it
+COLLAR = dict(c=(0, NECK_Y - 0.021, 0.008), r=0.0555, tip=0.4)
+HEAD_Y = 1.403
 KNEE_Y = HIP_JOINT[1] - THIGH
 ANKLE_Y = KNEE_Y - SHIN
 
-# the head (cranium centre, radii); the cap of braids lies over it - round,
-# a little wider than it's tall, as her sheet draws it
-CRAN = ((0, 1.552, 0.022), (0.08, 0.094, 0.097))
+# The head and the hair on it are sculpted in their own space, at the size
+# they were first drawn, and set on the neck a little larger and lower: a big,
+# expressive head on a short neck that comes straight up out of her collar.
+HEAD = B.HeadSpace(1.1, (0, 1.425, 0), (0, HEAD_Y, 0.004))
+to_head, from_head = HEAD.to, HEAD.place
+
+# the head (cranium centre, radii; head space, as all of it down to LOBE); the
+# cap of braids lies over it - round, a little wider than it's tall, as her
+# sheet draws it
+CRAN = ((0, 1.552, 0.016), (0.08, 0.094, 0.091))
 CAP = 0.012  # the cap of braids' depth over the skull
 # where the ponytail is gathered (on the crown, toward the back), and the way
 # the braids leave it
-TIE = V(0.0, 1.664, 0.068)
+TIE = V(0.0, 1.662, 0.06)
 TIE_DIR = V(0.0, 0.62, 0.785)
 
 # springy gold hoops: [bone, pivot (body space), how they swing in the game]
-HOOP = dict(r=0.0125, t=0.0017)
+HOOP = dict(r=0.0152, t=0.0019)  # (on the body)
 EAR = dict(x=0.08, y=1.492, z=0.022)
 LOBE = (EAR['x'] + 0.004, 1.467, EAR['z'] - 0.006)
 HAIR_BONES = [
-    ('hoopL', (-LOBE[0], LOBE[1], LOBE[2]), dict(f=2.6, z=0.12, k=2.2, lim=0.7)),
-    ('hoopR', (LOBE[0], LOBE[1], LOBE[2]), dict(f=2.8, z=0.12, k=2.2, lim=0.7)),
+    ('hoopL', from_head((-LOBE[0], LOBE[1], LOBE[2])), dict(f=2.6, z=0.12, k=2.2, lim=0.7)),
+    ('hoopR', from_head(LOBE), dict(f=2.8, z=0.12, k=2.2, lim=0.7)),
 ]
 
 # the tee's hem: four bones round the waist the lower tee swings from (front,
@@ -150,59 +160,60 @@ def catmull(pts, step):
     return out, ss
 
 
-# The ponytail: twelve braids out of the cuff on her crown, arcing up and back
-# over it and falling to her shoulder blades - a loose round bundle of them,
-# not a flat fan (a fan of cords reads as one sheet): their slot is where each
-# lies across the bundle (across, how far off her back) and a seed. (They
-# used to fall to below her seat: in motion that much hair swung wider than
-# she is and took the eye off her riding.)
-# The face-framing braids: two either side from the temples, down past her
-# cheek and jaw to just over the front of her shoulder.
+# The ponytail: twelve box braids out of the cuff on her crown, over it and
+# straight down the back of her head and neck to her shoulder blades - a
+# thick, close bundle, as broad as her neck and nearly as deep (a flat fan of
+# cords reads as one sheet, and one standing off behind her as a handle):
+# their slot is where each lies across the bundle (across, how far off her
+# back) and a seed. (They used to fall to below her seat: in motion that much
+# hair swung wider than she is and took the eye off her riding.)
+# One braid left down either side frames her face: out of the hairline at her
+# temple, past her cheek and jaw to the front of her shoulder.
 TAIL_SEEDS = [0.11, 0.73, 0.38, 0.91, 0.27, 0.62, 0.05, 0.84, 0.47, 0.19, 0.66, 0.98]
-TAIL_SLOTS = [
-    (0.05 * math.cos(2 * math.pi * (k + 0.5) / 12) * (0.85 + 0.3 * sd), 0.024 + 0.021 * math.sin(2 * math.pi * (k + 0.5) / 12) * (0.85 + 0.3 * sd), sd)
-    for k, sd in enumerate(TAIL_SEEDS)
-]
-TAIL_JOINTS = [0.0, 0.045, 0.1, 0.18, 0.27, 0.37, 0.47]
+# (three in its middle, nine round them)
+TAIL_SLOTS = [(0.056 * math.cos(2 * math.pi * (k + 0.5) / 9), 0.031 * math.sin(2 * math.pi * (k + 0.5) / 9)) for k in range(9)]
+TAIL_SLOTS += [(0.022 * math.cos(2 * math.pi * k / 3 + 0.5), 0.011 * math.sin(2 * math.pi * k / 3 + 0.5)) for k in range(3)]
+TAIL_SLOTS = [(x * (0.9 + 0.2 * sd), z * (0.9 + 0.2 * sd), sd) for (x, z), sd in zip(TAIL_SLOTS, TAIL_SEEDS)]
+TAIL_JOINTS = [0.0, 0.045, 0.1, 0.18, 0.27, 0.37, 0.46]
 FRONT_JOINTS = [0.0, 0.07, 0.15, 0.23]
-BRAID_R = 0.0083
-PLAIT = 0.0125  # how far along a braid each strand of the plait crosses (m)
+BRAID_R = 0.0112
+FRONT_R = 0.0082
+PLAIT = 0.016  # how far along a braid each strand of the plait crosses (m)
 
 
 def tail_path(k):
     """The rest centreline of tail braid k (body space)."""
     xo, zo, seed = TAIL_SLOTS[k]
-    a = 2 * math.pi * (k + 0.5) / len(TAIL_SLOTS)
-    # (where it leaves the cuff: round the bundle)
+    # (where it leaves the cuff: round the bundle, squeezed together)
     side = V(1, 0, 0)
     up = np.cross(TIE_DIR, side)
-    p0 = TIE + 0.012 * (math.cos(a) * side + math.sin(a) * up)
-    fan = lambda f: V(xo * f, 0, 0)
+    tie = from_head(TIE)
+    lay = lambda f: V(xo * f, 0, 0)
+    root = lambda f: f * (xo * side - zo * 1.3 * up)
+    # (over the crown the bundle is round: its outer braids lie lower)
+    low = 0.024 * (xo / 0.056) ** 2
     # (the tips a little uneven, round her shoulder blades)
-    tip = 1.19 - 0.06 * (seed - 0.5)
+    tip = 1.18 - 0.07 * (seed - 0.5)
     pts = [
-        p0,
-        TIE + TIE_DIR * 0.045 + fan(0.25) + 0.01 * up * math.sin(a),
-        TIE + V(0, 0.036, 0.095) + fan(0.45),
-        TIE + V(0, -0.012, 0.142) + fan(0.65) + V(0, 0, zo * 0.5),
-        V(0, 1.52, 0.176 + zo) + fan(0.85),
-        V(0, 1.36, 0.178 + zo) + fan(0.98),
-        V(0, tip, 0.176 + zo) + fan(1.03),
+        tie + root(0.3),
+        tie + TIE_DIR * 0.042 + root(0.5),
+        tie + V(0, 0.026 + 0.5 * zo - low, 0.078 + 0.5 * zo) + lay(0.76),
+        tie + V(0, -0.03 - 0.6 * low, 0.112 + 0.9 * zo) + lay(0.9),
+        V(0, 1.52, 0.184 + zo) + lay(1.0),
+        V(0, 1.36, 0.172 + zo) + lay(1.0),
+        V(0, tip, 0.16 + zo) + lay(0.96),
     ]
     return pts, seed
 
 
-def front_path(s, k):
-    """The rest centreline of face-framing braid k on side s."""
-    if k == 0:
-        # (out of the parting at the top of her forehead, falling past the
-        # outer end of her brow)
-        pts = [(0.03, 1.606, -0.068), (0.064, 1.585, -0.081), (0.0845, 1.52, -0.07), (0.088, 1.44, -0.066), (0.091, 1.352, -0.082), (0.1, 1.255, -0.104)]
-        seed = 0.31 if s < 0 else 0.57
-    else:
-        pts = [(0.078, 1.54, -0.022), (0.091, 1.47, -0.028), (0.099, 1.395, -0.03), (0.113, 1.315, -0.05), (0.127, 1.25, -0.078)]
-        seed = 0.82 if s < 0 else 0.14
-    return [V(s * x, y, z) for x, y, z in pts], seed
+def front_path(s):
+    """The rest centreline of the braid framing her face on side s: out of
+    the hairline at the top of her forehead, over the temple and past the
+    outer end of her brow."""
+    on = [(0.036, 1.6, -0.071), (0.066, 1.579, -0.081), (0.0865, 1.52, -0.068), (0.09, 1.455, -0.06)]
+    down = [V(0.1, 1.37, -0.068), V(0.103, 1.3, -0.085), V(0.106, 1.215, -0.106)]
+    pts = [from_head(q) for q in on] + down
+    return [V(s * q[0], q[1], q[2]) for q in pts], 0.31 if s < 0 else 0.57
 
 
 def braid_defs():
@@ -214,10 +225,9 @@ def braid_defs():
         c, ss = catmull(pts, 0.004)
         out.append(dict(name=f't{k}', group='tail', side=0, c=c, s=ss, joints=TAIL_JOINTS, seed=seed, parent='head'))
     for s, L in SIDES:
-        for k in range(2):
-            pts, seed = front_path(s, k)
-            c, ss = catmull(pts, 0.004)
-            out.append(dict(name=f'f{L}{k}', group='front', side=s, c=c, s=ss, joints=FRONT_JOINTS, seed=seed, parent='head'))
+        pts, seed = front_path(s)
+        c, ss = catmull(pts, 0.004)
+        out.append(dict(name=f'f{L}', group='front', side=s, c=c, s=ss, joints=FRONT_JOINTS, seed=seed, parent='head'))
     for b in out:
         # (the joints, clipped to its length; the last bone carries it to its tip)
         L = b['s'][-1]
@@ -357,10 +367,13 @@ def g_head():
     ears = [ellipsoid((s * EAR['x'], EAR['y'], EAR['z']), (0.011, 0.025, 0.018), rot_y(s * 0.3)) for s, _ in SIDES]
     lobes = [ellipsoid((s * (EAR['x'] + 0.002), 1.471, EAR['z'] - 0.004), (0.007, 0.009, 0.008)) for s, _ in SIDES]
     # a slender neck
-    neck = round_cone((0, 1.24, 0.014), (0, 1.47, 0.01), 0.035, 0.0305)
+    neck = round_cone(to_head((0, 1.24, 0.014)), (0, 1.47, 0.01), 0.0365 / HEAD.scale, 0.034 / HEAD.scale)
+    # (spreading into her shoulders where the collar goes round it)
+    up = unit(V(0, 1, -COLLAR['tip']))
+    base = round_cone(to_head(V(*COLLAR['c']) - V(0, 0.034, -0.004)), to_head(V(*COLLAR['c']) + 0.03 * up), 0.055 / HEAD.scale, 0.037 / HEAD.scale)
     # (the throat runs up toward the jaw, but meets it well back of the
     # chin: under the jaw it's clean, the neck set in behind)
-    throat = round_cone((0, 1.3, -0.014), (0, 1.386, -0.014), 0.023, 0.018)
+    throat = round_cone(to_head((0, 1.29, -0.012)), (0, 1.388, -0.014), 0.024 / HEAD.scale, 0.018)
 
     def field(p):
         d = skull(p)
@@ -379,13 +392,13 @@ def g_head():
         # (tightly: the underside of the jaw runs back from the chin to its
         # angle under the ear, and the neck rises clear of it behind)
         d = smin(d, throat(p), 0.014)
-        return smin(d, neck(p), 0.012)
+        return smin(d, smin(neck(p), base(p), 0.03), 0.012)
 
     head = rigid('head')
     owners = [(cran, head), (face, head), (chin, head), (bridge, head), (tip, head), (upper, head), (lower, head)]
     owners += [(c, head) for c in cheeks + jaws + wings + brows + ears + lobes]
-    neck_w = by_y([(1.28, 'chest'), (1.33, 'neck'), (1.41, 'head')])
-    owners += [(neck, neck_w), (throat, neck_w)]
+    neck_w = by_y([(1.28, 'chest'), (1.32, 'neck'), (1.39, 'head')])
+    owners += [(neck, neck_w), (throat, neck_w), (base, rigid('chest'))]
 
     def details(p, n, own):
         # x: on the lips (1 upper, 2 lower), y: on the ears
@@ -395,7 +408,7 @@ def g_head():
 
     # (a thinner ink line round the face than the rest of her: it's the
     # part of her you look at, and a fine line keeps it delicate)
-    return Garment('head', MAT['face'], 0.0013, (-0.105, 1.2, -0.125), (0.105, 1.67, 0.13), field, owners, 5000, details=details, outline=0.55)
+    return HEAD.garment(Garment('head', MAT['face'], 0.0013, (-0.105, 1.225, -0.125), (0.105, 1.67, 0.13), field, owners, 5000, details=details, outline=0.55))
 
 
 def on_cran(theta, elev, lift=0.0):
@@ -411,10 +424,10 @@ def on_cran(theta, elev, lift=0.0):
 
 def hairline(p):
     # by angle round the head (0 = front, pi/2 = over the ear, pi = the
-    # nape): the forehead's line, down to the temples, up round the ear,
-    # down to the nape
+    # nape): the forehead's line, down to the temples, over the ear,
+    # down to the nape (close round the ear, a soft point in front of it)
     th = np.abs(np.arctan2(p[:, 0], -(p[:, 2] - 0.02)))
-    return np.interp(th, [0, 0.4, 0.75, 1.0, 1.15, 1.32, 1.55, 1.85, 2.2, 2.6, math.pi], [1.574, 1.568, 1.55, 1.525, 1.535, 1.555, 1.56, 1.5, 1.44, 1.415, 1.41])
+    return np.interp(th, [0, 0.4, 0.75, 1.0, 1.13, 1.24, 1.38, 1.6, 1.85, 2.2, 2.6, math.pi], [1.574, 1.568, 1.552, 1.53, 1.514, 1.503, 1.519, 1.524, 1.49, 1.44, 1.415, 1.41])
 
 
 def scalp_paths():
@@ -426,7 +439,7 @@ def scalp_paths():
         th = -math.pi + (k + 0.5) * 2 * math.pi / n
         # (low at the nape, high at the forehead: where the hairline is)
         tha = abs(th)
-        el0 = float(np.interp(tha, [0, 0.8, 1.2, 1.6, 2.2, math.pi], [0.12, 0.0, -0.18, -0.12, -0.75, -1.05]))
+        el0 = float(np.interp(tha, [0, 0.8, 1.2, 1.6, 2.2, math.pi], [0.12, 0.0, -0.55, -0.4, -0.75, -1.05]))
         pts = []
         for j, u in enumerate(np.linspace(0, 1, 6)):
             el = el0 + (1.32 - el0) * u
@@ -463,7 +476,7 @@ def g_hair():
     lines = [stroke(pts, [0.0068, 0.0092, 0.0098, 0.0098, 0.0092, 0.008]) for pts in scalp_paths()]
     # the cuff round the ponytail's root: a braid of her own hair wound round
     # the bundle
-    cuff = tilted_wrap(TIE + TIE_DIR * 0.012, TIE_DIR, 0.025, 0.0105)
+    cuff = tilted_wrap(TIE + TIE_DIR * 0.012, TIE_DIR, 0.028, 0.0115)
     knot = ellipsoid(TIE - TIE_DIR * 0.004, (0.028, 0.024, 0.028))
 
     def field(p):
@@ -484,7 +497,7 @@ def g_hair():
         dist = np.linalg.norm(p - TIE, axis=1)
         return np.stack([onb, dist, own[:, 2], np.zeros(len(p))], 1)
 
-    return Garment('hair', MAT['hair'], 0.002, (-0.118, 1.365, -0.12), (0.118, 1.725, 0.155), field, owners, 4200, tau=0.003, details=details, outline=0.7)
+    return HEAD.garment(Garment('hair', MAT['hair'], 0.002, (-0.118, 1.365, -0.12), (0.118, 1.725, 0.155), field, owners, 4200, tau=0.003, details=details, outline=0.7))
 
 
 # --------------------------------------------------------------------------------
@@ -639,7 +652,7 @@ def g_braids():
     for bi, b in enumerate(BRAIDS):
         seed = b['seed']
         L = b['L']
-        r0 = BRAID_R * (1.0 + 0.1 * (seed - 0.5)) * (0.92 if b['group'] == 'front' else 1.0)
+        r0 = (FRONT_R if b['group'] == 'front' else BRAID_R) * (1.0 + 0.1 * (seed - 0.5))
         # (the same thickness all down, a little finer at the very ends)
         rad = lambda x, L=L, r0=r0: r0 * (1 - 0.35 * smooth(L - 0.04, L, x))
         v, n, f, S, A = tube(b['c'], b['s'], rad, 6, PLAIT, plait=0.26)
@@ -702,7 +715,7 @@ def g_gold():
 
     for s, L in SIDES:
         # (hanging from the lobe, its plane turned along her jaw)
-        c = V(s * LOBE[0], LOBE[1] - HOOP['r'] + 0.002, LOBE[2])
+        c = from_head((s * LOBE[0], LOBE[1], LOBE[2])) - V(0, HOOP['r'] - 0.002, 0)
         v, n, f = torus_mesh(c, (1, 0, -0.35 * s), HOOP['r'], HOOP['t'], 18, 5)
         add(v, n, f, [('hoop' + L, 1.0)], 0)
         S, E, W, d, out = arm_frame(s)
@@ -725,13 +738,13 @@ def g_gold():
 # rounding out all over like a shell; the sleeves are wide but sit near the
 # arm, the shoulder seam just off the shoulder.)
 TEE = dict(
-    chest=((0, 1.162, 0.012), (0.131, 0.128, 0.085)),
-    yoke=((0, 1.254, 0.01), (0.138, 0.048, 0.07)),
-    belly=((0, 0.93, 0.012), (0.15, 0.21, 0.1)),
+    chest=((0, 1.162, 0.012), (0.121, 0.128, 0.083)),
+    yoke=((0, 1.252, 0.01), (0.116, 0.046, 0.067)),
+    belly=((0, 0.93, 0.012), (0.143, 0.21, 0.098)),
     # (a little over her hips, as her sheet has it: oversized, not a dress)
     hem=0.752,
     drop=0.034,  # the shoulder seams drop this far down the arm
-    sleeve=(0.053, 0.071),  # the sleeve's radius at the shoulder, at its end
+    sleeve=(0.047, 0.066),  # the sleeve's radius at the shoulder, at its end
     end=0.222,  # how far down the arm the sleeve reaches (just over the elbow)
 )
 
@@ -761,17 +774,31 @@ def tee_hem(p):
 
 def tee_skirt(p):
     """The tee below her waist: it hangs clear of her shorts all round."""
-    r = 0.142 + 0.034 * smooth(1.02, 0.78, p[:, 1])
+    r = 0.137 + 0.034 * smooth(1.02, 0.78, p[:, 1])
     return np.sqrt(p[:, 0] ** 2 + ((p[:, 2] - 0.017) / 0.8) ** 2) - r
 
 
 def g_tee():
     chest, yoke, belly, sleeves = tee_prims()
     # the ribbed crew collar sits round the base of her neck, on the slope of
-    # her shoulders rising into it (not a ring floating over them)
-    collar = torus_y((0, NECK_Y - 0.03, 0.011), 0.042, 0.0075, 1.02)
-    neckline = round_cone((0, NECK_Y - 0.1, 0.012), (0, NECK_Y - 0.036, 0.011), 0.072, 0.047)
-    neckhole = round_cone((0, NECK_Y - 0.07, 0.012), (0, NECK_Y + 0.08, 0.011), 0.038, 0.038)
+    # her shoulders rising into it: a flat band tipped forward, dipping at her
+    # throat, leaning in a little to follow the neck up. (crew: how far out
+    # from the middle of it, less how far it leans in; how far up over it; the
+    # same, falling away outside it)
+    C, R, tip = V(*COLLAR['c']), COLLAR['r'], rot_x(-math.atan(COLLAR['tip']))
+
+    def crew(p):
+        q = (p - C) @ tip
+        rho = np.hypot(q[:, 0], q[:, 2])
+        return rho - R + 0.4 * q[:, 1], q[:, 1], q[:, 1] - 1.2 * np.maximum(rho - R - 0.008, 0)
+
+    def band(p):
+        out, up, _ = crew(p)
+        return np.hypot(np.maximum(np.abs(out) - 0.0012, 0), np.maximum(np.abs(up) - 0.0065, 0)) - 0.0034
+
+    collar = Prim(band, C - V(0.075, 0.05, 0.075), C + V(0.075, 0.05, 0.075))
+    # (the cloth rising to it all round, tipped as it is)
+    neckline = round_cone(C - V(0, 0.056, -0.009), C - 0.01 * tip[:, 1], 0.077, 0.0575)
 
     def body(p):
         t = smin(belly(p), chest(p), 0.09)
@@ -796,8 +823,10 @@ def g_tee():
         # show through each other in its folds)
         t = smax(t, -smax(t + 0.014, y - tee_hem(p) - 0.03, 0.006), 0.004)
         t = smax(t, tee_hem(p) - y, 0.005)
-        t = smin(t, collar(p), 0.012)
-        t = smax(t, -neckhole(p), 0.008)
+        out, up, over = crew(p)
+        t = smax(t, over + 0.002, 0.004)
+        t = smin(t, band(p), 0.003)
+        t = smax(t, -np.maximum(out + 0.0046, -0.03 - up), 0.002)
         for sl in sleeves:
             s = sl['tube'](p)
             u = (p - sl['S']) @ sl['d']
@@ -841,13 +870,14 @@ def g_tee():
     def details(p, n, own):
         # x: how loose it hangs here (0 at the collar and shoulders, 1 at the
         # hem and the sleeves' ends: the wind ripples it there), y: on a
-        # sleeve, z: on the collar's rib, w: down the sleeve (m)
+        # sleeve, z: how far up over the middle of the collar's band (m), w:
+        # down the sleeve (m)
         S = np.where(p[:, :1] < 0, arms[0][0], arms[1][0])
         d = np.where(p[:, :1] < 0, arms[0][3], arms[1][3])
         u = ((p - S) * d).sum(1)
         sleeve = own[:, n_torso:].sum(1)
         loose = (1 - sleeve) * smooth(1.1, 0.76, p[:, 1]) + sleeve * smooth(0.08, 0.2, u)
-        return np.stack([loose, sleeve, own[:, 3], u], 1)
+        return np.stack([loose, sleeve, np.maximum(crew(p)[2], -0.1), u], 1)
 
     return Garment('tee', MAT['tee'], 0.0032, (-0.38, 0.66, -0.16), (0.38, 1.36, 0.17), field, owners, 6200, tau=0.016, details=details, outline=0.7)
 
@@ -901,8 +931,6 @@ def g_shorts():
 
 SOCK_TOP = 0.285
 SHOE_X = 0.084
-SOLE_H = 0.026
-SHOE_COLLAR = 0.13
 # the shoe's heel and toe along it (z, from the ankle): a slim skate shoe her
 # size (~26.5 cm) - a flat vulcanised-looking sole, not a platform; the heel just
 # behind the ankle, the toe well out in front
@@ -944,62 +972,40 @@ def g_legs():
     return Garment('legs', MAT['leg'], 0.003, (-0.17, 0.08, -0.08), (0.17, 0.92, 0.08), field, owners, 2400, tau=0.012, details=details, outline=0.7)
 
 
+# Her skate shoes: low and slim, white leather, on a flat cupsole ribbed all
+# round its wall as on her card (but a skate shoe's height, not a platform's),
+# pale grey at the toe and the heel, fat white laces in a bow.
+def shoe_pattern():
+    import shoes as K
+
+    cap = lambda k, y, z: np.maximum(y - k.sole_top(z) - 0.012 - 0.35 * np.maximum(-0.1 - z, 0), z + 0.075)
+    counter = lambda y, z: np.maximum(-(z - 0.022 + 0.5 * (y - 0.05)), y - 0.092)
+
+    def parts(k, u, y, z, out):
+        out = np.where(counter(y, z) < 0, K.PART['heel'], out)
+        return np.where(cap(k, y, z) < 0, K.PART['toe'], out)
+
+    def carve(k, u, y, z):
+        return K.seam(cap(k, y, z), 0.0022) + K.seam(counter(y, z), 0.0022)
+
+    return dict(
+        x=SHOE_X, toe=SHOE_TOE + 0.003, heel=SHOE_HEEL - 0.002, wide=0.93,
+        crown=[(SHOE_TOE, 0.054), (-0.178, 0.064), (-0.15, 0.067), (-0.12, 0.071), (-0.09, 0.081), (-0.06, 0.098), (-0.035, 0.112), (0.0, 0.1), (SHOE_HEEL, 0.082)], round=2.3,
+        ankle=dict(y=[0.02, 0.05, 0.08, 0.11, 0.16], rx=[0.036, 0.035, 0.035, 0.0365, 0.037], rz=[0.044, 0.042, 0.0415, 0.043, 0.044], cz=[0.018, 0.017, 0.013, 0.009, 0.009]),
+        top=[(-0.06, 0.121), (-0.034, 0.115), (0.0, 0.092), (0.024, 0.095), (0.05, 0.112)], hole=0.0068, floor=0.07, pad=(0.003, 0.0085), blend=0.024,
+        sole=[(SHOE_TOE, 0.036), (-0.175, 0.031), (-0.12, 0.027), (0.0, 0.027), (SHOE_HEEL, 0.029)],
+        ground=[(SHOE_TOE, 0.009), (-0.175, 0.002), (-0.15, 0.0), (0.045, 0.0), (SHOE_HEEL, 0.003)],
+        proud=(0.0035, 0.0035), line=(0.84, 0.0012), edge=0.0035,
+        tongue=(0.134, -0.04, 0.0195, 0.004), lean=0.3,
+        stay={'at': (-0.125, 0.072), 'half': (0.0075, 0.0135), 'wide': 0.0115, 'proud': 0.002},
+        laces=(4, 0.0027), bow=0.032, parts=parts, carve=carve, bend=(-0.098, 0.022),
+    )
+
+
 def g_shoes():
-    """Skate shoes: a cupsole with a textured wall, a rounded toe box
-    under a reinforced toe cap (sleek, not a clumpy platform), a padded collar and
-    tongue, laces up the front (the shader draws them, the panels, the
-    sole's tread)."""
-    parts, owners = [], []
-    for s, L in SIDES:
-        bx = s * SHOE_X
+    import shoes as K
 
-        def sole_fn(p, bx=bx):
-            x, y, z = p[:, 0] - bx, p[:, 1], p[:, 2]
-            # (narrower at the heel than across the ball of the foot)
-            r1, r2 = 0.035, 0.043
-            h = (SHOE_HEEL - r1) - (SHOE_TOE + r2)
-            px, py = np.abs(x), (SHOE_HEEL - r1) - z
-            b = (r1 - r2) / h
-            a = math.sqrt(1 - b * b)
-            k = -b * px + a * py
-            d2 = np.where(k < 0, np.sqrt(px ** 2 + py ** 2) - r1, np.where(k > a * h, np.sqrt(px ** 2 + (py - h) ** 2) - r2, a * px + b * py - r1))
-            yy = y - 0.016 * smooth(-0.11, -0.2, z) ** 2
-            r = 0.009
-            wx, wy = d2 + r, np.abs(yy - SOLE_H / 2) - SOLE_H / 2 + r
-            return np.sqrt(np.maximum(wx, 0) ** 2 + np.maximum(wy, 0) ** 2) + np.minimum(np.maximum(wx, wy), 0) - r
-
-        sole = Prim(sole_fn, (bx - 0.055, -0.01, SHOE_TOE - 0.01), (bx + 0.055, 0.05, SHOE_HEEL + 0.01))
-        # the upper: low over the toes, rising up the instep to a padded
-        # collar round the ankle - close round her foot, not a boot
-        # (slim and low: the toe box tapers down to the sole, the instep
-        # rises gently, the collar sits close round her ankle)
-        foot = round_cone((bx, 0.064, 0.012), (bx, 0.052, -0.11), 0.034, 0.029)
-        toebox = ellipsoid((bx, 0.044, -0.15), (0.036, 0.019, 0.043))
-        instep = round_cone((bx, 0.064, -0.095), (bx, 0.098, -0.032), 0.027, 0.028)
-        heel = ellipsoid((bx, 0.072, 0.026), (0.032, 0.039, 0.027))
-        ankle = round_cone((bx, 0.07, 0.008), (bx, 0.103, 0.01), 0.035, 0.032)
-        collar = torus_y((bx, SHOE_COLLAR - 0.006, 0.01), 0.032, 0.0082, 1.1)
-        tongue = round_box((bx, 0.123, -0.034), (0.018, 0.022, 0.0065), 0.0065, rot_x(-0.35))
-        hole = round_cone((bx, 0.094, 0.008), (bx, 0.26, 0.008), 0.028, 0.028)
-        parts.append((sole, foot, toebox, instep, heel, ankle, collar, tongue, hole))
-        low = along(lambda p: p[:, 2], [(-0.12, 'toe' + L), (-0.075, 'foot' + L)])
-        owners += [(sole, low), (foot, low), (toebox, low), (instep, low), (heel, rigid('foot' + L)), (ankle, rigid('foot' + L)), (collar, rigid('foot' + L)), (tongue, rigid('foot' + L))]
-
-    def field(p):
-        out = np.full(len(p), 1.0)
-        for sole, foot, toebox, instep, heel, ankle, collar, tongue, hole in parts:
-            d = smin(sole(p), foot(p), 0.014)
-            d = smin(d, toebox(p), 0.018)
-            d = smin(d, instep(p), 0.022)
-            d = smin(d, heel(p), 0.018)
-            d = smin(d, ankle(p), 0.022)
-            d = smin(d, collar(p), 0.01)
-            d = smin(d, tongue(p), 0.01)
-            d = smax(d, -hole(p), 0.006)
-            out = np.minimum(out, d)
-        return out
-
-    return Garment('shoes', MAT['shoe'], 0.0025, (-0.15, -0.012, -0.22), (0.15, 0.19, 0.095), field, owners, 2800, tau=0.01, outline=0.7)
+    return K.make_shoes(shoe_pattern(), MAT['shoe'], 0.002, 4200, 0.6, 'shoes')
 
 
 def g_arm(s, L):
@@ -1135,12 +1141,17 @@ def braid_colliders():
         out.append(cap('arm' + L, S + 0.02 * d, S + TEE['end'] * d, TEE['sleeve'][0] - 0.004, TEE['sleeve'][1]))
         out.append(cap('fore' + L, E, W, 0.03, 0.024))
         out.append(cap('thigh' + L, (s * HIP_JOINT[0], 0.8, 0.0), (s * HIP_JOINT[0], KNEE_Y, 0.0), 0.078, 0.048))
-    out.append(cap('neck', (0, 1.28, 0.014), (0, 1.44, 0.008), 0.035, 0.034))
-    cran = (CRAN[0], tuple(r + CAP + 0.004 for r in CRAN[1]))
-    out.append(ell('head', *cran))
-    out.append(ell('head', (0, 1.48, -0.024), (0.068, 0.07, 0.072)))
+    out.append(cap('neck', (0, 1.28, 0.014), (0, 1.43, 0.012), 0.0365, 0.034))
+    k = HEAD.scale
+    out.append(ell('head', from_head(CRAN[0]), [k * (r + CAP) + 0.004 for r in CRAN[1]]))
+    out.append(ell('head', from_head((0, 1.48, -0.024)), [k * r for r in (0.068, 0.07, 0.072)]))
     out.append(ell('chest', TEE['chest'][0], TEE['chest'][1]))
-    out.append(ell('chest', TEE['yoke'][0], TEE['yoke'][1]))
+    # (where the tee's shapes run into each other the cloth bridges them, and
+    # it rises to the collar: filled out to it, or a braid sinks into it there)
+    c = COLLAR['c']
+    out.append(ell('chest', TEE['yoke'][0], V(*TEE['yoke'][1]) + V(0.004, 0.01, 0.013)))
+    out.append(cap('chest', (0, c[1] - 0.056, c[2] + 0.006), (0, c[1] - 0.008, c[2] + 0.003), 0.079, 0.054))
+    out.append(ell('spine', (0, 1.07, 0.012), (0.128, 0.11, 0.094)))
     out.append(ell('spine', TEE['belly'][0], TEE['belly'][1]))
     out.append(ell('hips', (0, 0.8, 0.04), (0.14, 0.115, 0.11)))
     return out
@@ -1158,7 +1169,10 @@ def build():
         hipY=HIP_Y, hipJoint=list(HIP_JOINT), thigh=THIGH, shin=SHIN, toe=list(TOE), chestY=CHEST_Y, headY=HEAD_Y,
         shoulder=list(SHOULDER), upperArm=UPPER_ARM, forearm=FOREARM, armRest=ARM_REST, kneeY=KNEE_Y,
         hair=[dict(name=n, dir=lst(unit((0.25 * np.sign(piv[0]), -1, 0))), **k) for n, piv, k in HAIR_BONES],
-        cran=[list(CRAN[0]), list(CRAN[1])],
+        cran=[lst(from_head(CRAN[0])), lst([HEAD.scale * r for r in CRAN[1]])],
+        # (the head's own space, for the shader: its scale, a height on the body
+        # and the same one there)
+        headSpace=lst([HEAD.scale, HEAD.at[1], HEAD.piv[1], HEAD.at[2]]),
         # the braids: each one's bones (root first), the rest positions of its
         # joints and its tip (body space), how long it is, which it is
         braids=[dict(name=b['name'], group=b['group'], side=b['side'], seed=round(b['seed'], 3), L=round(float(b['L']), 4),
@@ -1168,9 +1182,9 @@ def build():
         hem=dict(bones=[n for n, _ in HEM['bones']], y=HEM['y']),
         tee=dict(hem=TEE['hem'], end=TEE['end']),
         board=dict(y=BOARD['y'], halfLen=BOARD['half_len'], halfW=BOARD['half_w'], thick=BOARD['thick'], kick=BOARD['kick'], kickFrom=BOARD['kick_from'], truckZ=BOARD['truck_z'], wheelR=BOARD['wheel_r'], axle=BOARD['axle']),
-        sockTop=SOCK_TOP, shortsHem=SHORTS_HEM, shoeX=SHOE_X, soleH=SOLE_H, shoeCollar=SHOE_COLLAR, ankleY=ANKLE_Y,
+        sockTop=SOCK_TOP, shortsHem=SHORTS_HEM, shoeX=SHOE_X, ankleY=ANKLE_Y,
         shoe=[SHOE_HEEL, SHOE_TOE],
-        nose=list(NOSE), lips=[LIPS['y'], LIPS['z']], ear=[EAR['x'], EAR['y'], EAR['z']], tie=lst(TIE),
+        tie=lst(from_head(TIE)),
         hands=[HANDS['L'].rig(), HANDS['R'].rig()],
     )
     B.export(garments, OUT, MAT, rig, 'skater', 'skater.py')

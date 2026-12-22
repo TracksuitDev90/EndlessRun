@@ -932,19 +932,18 @@ def g_jacket():
 # waterproof trousers, rubber boots, hands
 # --------------------------------------------------------------------------------
 
-TROUSERS = dict(hem=0.283, waist=1.02)
+TROUSERS = dict(hem=0.27, waist=1.02)
 BOOT_X = 0.096
 BOOT_TOP = 0.31
-SOLE_H = 0.032
-# A leg of his waterproofs, up from its hem: gathered in over the boot's top,
-# ballooning out over it where the stiff cloth stacks up (the widest of the
-# leg), easing in a little to the knee - bagged out forward there - and up
-# the thigh, which tapers into the seat. Loose on him, but a boy's leg, not
-# a barrel.
-TLEG = dict(y=[0.283, 0.3, 0.325, 0.355, 0.4, 0.45, 0.5, 0.57, 0.65, 0.73, 0.8, 0.88],
-            r=[0.071, 0.079, 0.091, 0.097, 0.096, 0.092, 0.092, 0.09, 0.087, 0.083, 0.077, 0.07],
-            cx=[0.096, 0.097, 0.1, 0.102, 0.102, 0.101, 0.101, 0.099, 0.096, 0.09, 0.084, 0.077],
-            cz=[0.01, 0.01, 0.01, 0.012, 0.01, 0.002, -0.006, -0.004, 0.002, 0.008, 0.012, 0.014])
+# A leg of his waterproofs, up from where it's tucked into the boot: close
+# round his calf inside the boot, then bloused out over its rim where the stiff
+# cloth stacks up, easing in a little to the knee - bagged out forward there -
+# and up the thigh, which tapers into the seat. Loose on him, but a boy's leg,
+# not a barrel.
+TLEG = dict(y=[0.27, 0.29, 0.308, 0.32, 0.337, 0.36, 0.4, 0.45, 0.5, 0.57, 0.65, 0.73, 0.8, 0.88],
+            r=[0.046, 0.048, 0.053, 0.0645, 0.0765, 0.083, 0.084, 0.082, 0.083, 0.084, 0.084, 0.082, 0.077, 0.07],
+            cx=[0.096, 0.096, 0.096, 0.096, 0.097, 0.098, 0.0985, 0.099, 0.099, 0.098, 0.095, 0.09, 0.084, 0.077],
+            cz=[0.005, 0.005, 0.005, 0.005, 0.007, 0.009, 0.009, 0.002, -0.006, -0.004, 0.002, 0.008, 0.012, 0.014])
 PELVIS = dict(y=[0.705, 0.74, 0.8, 0.88, 0.96, 1.02], rx=[0.108, 0.138, 0.151, 0.149, 0.142, 0.138], rz=[0.084, 0.1, 0.108, 0.106, 0.1, 0.097], cz=[0.02, 0.02, 0.018, 0.015, 0.011, 0.009])
 
 
@@ -961,7 +960,8 @@ def crumple(az, y, s):
     # how much there is to crumple, by height: most just over the boot, a
     # lot round the knee, less up the thigh (it hangs from his braces)
     amt = 0.42 + 0.6 * np.exp(-(((y - 0.47) / 0.11) ** 2)) + 0.7 * np.exp(-(((y - 0.355) / 0.055) ** 2))
-    amt = amt * smooth(0.88, 0.7, y)
+    # (none of it down inside the boot, where it's held close)
+    amt = amt * smooth(0.88, 0.7, y) * smooth(0.312, 0.345, y)
     wob = 0.7 * np.sin(az * 3 + y * 13 + ph) + 0.45 * np.sin(y * 27 - az + 2 * ph)
     a1 = az * 2 + y * 43 + wob + ph
     a2 = az * 3 - y * 35 + 0.9 * np.sin(az * 2 - y * 11 + ph) + 2.2
@@ -983,13 +983,11 @@ def g_trousers():
     his hips, the crotch rounded under it, and two distinct legs. Each
     buckles in long slanting folds crossing each other (crumple), bags out
     forward over the knee with tight creases behind it, and stacks up over
-    the boot: ballooning out above the boot's top and gathered in under
-    that to its hem, which sits just over the boot's rim, a couple of
-    uneven rolls where it's pushed down on itself. (The bib goes up his
-    front: see g_inner.)"""
+    the boot, a couple of uneven rolls where it's pushed down on itself,
+    before it's drawn in close and tucked down inside the boot's rim. (The
+    bib goes up his front: see g_inner.)"""
     pelvis = yloft(PELVIS['y'], PELVIS['rx'], PELVIS['rz'], cz=PELVIS['cz'], bottom=0.045, top=0.01)
     legs = [yloft(TLEG['y'], TLEG['r'], np.array(TLEG['r']) * 1.04, cx=s * np.array(TLEG['cx']), cz=TLEG['cz'], bottom=0.007, top=0.04) for s, _ in SIDES]
-    holes = [yloft([0.2, 0.29, 0.33], [0.061, 0.063, 0.064], [0.066, 0.068, 0.069], cx=[s * BOOT_X] * 3, cz=[0.008] * 3, bottom=None, top=0.016) for s, _ in SIDES]
 
     def inseam(p):
         x, y = p[:, 0], p[:, 1]
@@ -1002,10 +1000,10 @@ def g_trousers():
         # stacked over the boot: two rolls pushed down on each other, each
         # its own height round the leg and broken where a slanting fold
         # runs through it
-        for y0, a, ph in [(0.318, 0.006, 0.3 + s), (0.352, 0.0048, 2.1 - s)]:
+        for y0, a, ph in [(0.326, 0.0055, 0.3 + s), (0.36, 0.005, 2.1 - s)]:
             yk = y0 + 0.011 * np.sin(az * 2 + ph) + 0.006 * np.sin(az * 3 - ph)
             brk = 0.55 + 0.45 * np.sin(az * 2.0 + ph * 3 + 1.0)
-            f = f + a * brk * np.exp(-(((y - yk - 0.019) / 0.008) ** 2)) - 0.4 * a * np.exp(-(((y - yk) / 0.012) ** 2))
+            f = f + (a * brk * np.exp(-(((y - yk - 0.019) / 0.008) ** 2)) - 0.4 * a * np.exp(-(((y - yk) / 0.012) ** 2))) * smooth(0.314, 0.33, y)
         # tight creases across the back of the knee, fanning out from its
         # corners; the knee itself bagged out a little in front
         back = smooth(0.1, 0.8, np.sin(az))
@@ -1019,8 +1017,6 @@ def g_trousers():
         for (s, _), q in zip(SIDES, legs):
             d = smin(d, q(p) + leg_folds(p, s), 0.03)
         d = smax(d, -inseam(p), 0.01)
-        for q in holes:
-            d = smax(d, -q(p), 0.005)
         return smax(d, p[:, 1] - TROUSERS['waist'], 0.01)
 
     kn = KNEE_Y
@@ -1043,83 +1039,49 @@ def g_trousers():
         onleg = own[:, 1] + own[:, 2]
         return np.stack([onleg, rolls, shade * onleg, np.zeros(len(p))], 1)
 
-    g = Garment('trousers', MAT['trousers'], 0.0026, (-0.22, 0.26, -0.15), (0.22, 1.04, 0.17), field, owners, 10500, tau=0.016, details=details, outline=0.62)
+    g = Garment('trousers', MAT['trousers'], 0.0026, (-0.22, 0.255, -0.15), (0.22, 1.04, 0.17), field, owners, 10500, tau=0.016, details=details, outline=0.62)
     # (stiff, coated cloth: it only shivers a little where it stands off him)
     g.loose = lambda p, n, own: 0.3 * smooth(0.8, 0.6, p[:, 1]) * smooth(0.3, 0.4, p[:, 1])
     return g
 
 
-# The boot, from heel to toe (z, m from the ankle): its half-width, and how
-# high its upper rises over the road - the heel counter up into the shaft,
-# the instep sloping down into a modest rounded toe.
-BOOT_PLAN = dict(z=[0.074, 0.06, 0.03, -0.02, -0.07, -0.11, -0.15, -0.18, -0.198, -0.207],
-                 w=[0.026, 0.039, 0.044, 0.045, 0.049, 0.051, 0.048, 0.041, 0.029, 0.017],
-                 top=[0.093, 0.118, 0.145, 0.146, 0.12, 0.097, 0.08, 0.068, 0.057, 0.044])
-BOOT_SHAFT = dict(y=[0.08, 0.12, 0.17, 0.22, 0.27, BOOT_TOP], rx=[0.046, 0.044, 0.046, 0.05, 0.053, 0.055], rz=[0.06, 0.052, 0.056, 0.059, 0.062, 0.063], cz=[0.016, 0.012, 0.01, 0.009, 0.008, 0.008])
+# His rain boots, as on his card: black rubber, a round toe with a cap moulded
+# over it, creased where they bend at the ankle, standing up wider to a rolled
+# rim at his calf (his trousers are tucked down into them), on a brown cleated
+# sole with a heel.
+def boot_pattern():
+    import shoes as K
 
+    cap = lambda u, y, z: z + 0.122 - 0.35 * (y - 0.06) - 24 * u * u + 3 * np.maximum(y - 0.105, 0)
 
-def toe_lift(z):
-    return 0.012 * smooth(-0.14, -0.21, z) ** 2
+    def carve(k, u, y, z):
+        # the toe cap, a layer over the foot; the creases at the ankle, deep
+        # in front and running out round the sides
+        layer = -0.0022 * smooth(0.0015, -0.0015, cap(u, y, z))
+        a = np.arctan2(u, -(z - 0.012))
+        f = 0.0
+        for y0, d, tilt in ((0.135, 0.0045, 0.010), (0.158, 0.0038, -0.008), (0.182, 0.0028, 0.012)):
+            f = f + d * np.exp(-(((y - y0 - tilt * np.sin(a) - 0.016 * (1 - np.cos(a))) / 0.0065) ** 2)) * smooth(2.4, 0.8, np.abs(a))
+        return layer + f
+
+    def parts(k, u, y, z, out):
+        return np.where(cap(u, y, z) < 0, K.PART['toe'], out)
+
+    return dict(
+        x=BOOT_X, toe=-0.19, heel=0.073, wide=1.0,
+        crown=[(-0.19, 0.07), (-0.165, 0.086), (-0.135, 0.091), (-0.105, 0.097), (-0.075, 0.115), (-0.045, 0.145), (-0.02, 0.165), (0.03, 0.14), (0.073, 0.12)], round=2.25,
+        ankle=dict(y=[0.03, 0.07, 0.11, 0.15, 0.2, 0.25, 0.3, 0.36], rx=[0.041, 0.0395, 0.0395, 0.042, 0.049, 0.056, 0.0605, 0.062], rz=[0.051, 0.049, 0.049, 0.051, 0.057, 0.0635, 0.068, 0.0695], cz=[0.021, 0.02, 0.017, 0.013, 0.009, 0.006, 0.005, 0.005]),
+        top=[(-0.09, BOOT_TOP), (0.09, BOOT_TOP)], hole=0.0055, floor=0.2, rim=(0.0034, 0.0075), blend=0.034,
+        sole=[(-0.19, 0.041), (-0.165, 0.035), (-0.11, 0.03), (-0.03, 0.031), (0.01, 0.035), (0.073, 0.037)],
+        ground=[(-0.19, 0.013), (-0.165, 0.003), (-0.14, 0.0), (-0.045, 0.0), (-0.024, 0.01), (-0.008, 0.01), (0.006, 0.0), (0.073, 0.001)],
+        proud=(0.0035, 0.0055), line=(2.0, 0.0), lugs=(0.03, 0.005), edge=0.0035, carve=carve, parts=parts, bend=(-0.095, 0.022), shin=(0.13, 0.19),
+    )
 
 
 def g_boots():
-    """Black rubber rain boots, lofted: a foot shaped like one - a rounded
-    heel, the widest across the ball, a modest rounded toe, the upper
-    sloping down the instep from the shaft - on a sole that follows it, a
-    little proud of it all round; and a calf-high shaft, narrowest at the
-    ankle and widening to its open top, which sits under the trousers'
-    bunched hems."""
-    BP = BOOT_PLAN
-    W, TOP = curve(BP['z'], BP['w']), curve(BP['z'], BP['top'])
-    z0, z1 = BP['z'][-1], BP['z'][0]  # toe, heel
-    parts, owners = [], []
-    for s, L in SIDES:
-        bx = s * BOOT_X
+    import shoes as K
 
-        def foot_fn(p, bx=bx):
-            x, y, z = p[:, 0] - bx, p[:, 1] - toe_lift(p[:, 2]), p[:, 2]
-            w, top = W(z), TOP(z)
-            below = 0.03
-            hh = (top + below) / 2
-            d = ell_d(x, y - (top - hh), w, hh)
-            d = smax(d, -y + 0.0, 0.006)
-            d = smax(d, z - z1, 0.03)
-            return smax(d, z0 - z, 0.03)
-
-        def sole_fn(p, bx=bx):
-            x, y, z = p[:, 0] - bx, p[:, 1] - toe_lift(p[:, 2]), p[:, 2]
-            w = W(z) + 0.005
-            plan = np.abs(x) - w
-            plan = smax(plan, z - (z1 + 0.004), 0.03)
-            plan = smax(plan, (z0 - 0.004) - z, 0.035)
-            return smax(plan, np.abs(y - SOLE_H / 2) - SOLE_H / 2, 0.006)
-
-        foot = Prim(foot_fn, (bx - 0.08, -0.01, z0 - 0.02), (bx + 0.08, 0.17, z1 + 0.02))
-        sole = Prim(sole_fn, (bx - 0.08, -0.01, z0 - 0.02), (bx + 0.08, 0.06, z1 + 0.02))
-        S_ = BOOT_SHAFT
-        shaft = yloft(S_['y'], S_['rx'], S_['rz'], cx=[bx] * len(S_['y']), cz=S_['cz'], bottom=None, top=0.004)
-        inside = yloft([0.16, 0.24, BOOT_TOP + 0.05], [0.04, 0.047, 0.051], [0.047, 0.055, 0.059], cx=[bx] * 3, cz=[0.008] * 3, bottom=0.02, top=None)
-        rim = torus_y((bx, BOOT_TOP - 0.003, 0.008), 0.052, 0.0042, 1.14)
-        parts.append((foot, sole, shaft, inside, rim))
-        low = along(lambda p: p[:, 2], [(-0.14, 'toe' + L), (-0.09, 'foot' + L)])
-        high = by_y([(0.16, 'foot' + L), (0.23, 'shin' + L)])
-        owners += [(foot, low), (sole, low), (shaft, high), (rim, high)]
-
-    def field(p):
-        out = np.full(len(p), 1.0)
-        for foot, sole, shaft, inside, rim in parts:
-            d = smin(foot(p), shaft(p), 0.04)
-            d = smin(d, sole(p), 0.003)
-            d = smax(d, -inside(p), 0.004)
-            d = smin(d, rim(p), 0.004)
-            out = np.minimum(out, d)
-        return out
-
-    def details(p, n, own):
-        # x: on the sole
-        return np.stack([own[:, 1] + own[:, 5], np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
-
-    return Garment('boots', MAT['boot'], 0.0026, (-0.2, -0.012, -0.24), (0.2, BOOT_TOP + 0.02, 0.13), field, owners, 4600, tau=0.01, details=details, outline=0.62)
+    return K.make_shoes(boot_pattern(), MAT['boot'], 0.0024, 4600, 0.62, 'boots')
 
 
 def grip_frame(s):
@@ -1886,7 +1848,7 @@ def build():
         colliders=colliders(),
         jacket=dict(hem=JACKET['hem'], cuff=CUFF_U, open=[list(OPEN[0]), list(OPEN[1])]),
         bib=dict(top=BIB['top'], half=BIB['half'], bottom=BIB['bottom']),
-        trousers=dict(hem=TROUSERS['hem']), bootX=BOOT_X, bootTop=BOOT_TOP, soleH=SOLE_H,
+        trousers=dict(hem=TROUSERS['hem']), bootX=BOOT_X, bootTop=BOOT_TOP,
     )
     B.export(garments, out, MAT, rig, 'fisher', 'fisher.py')
     print(f'fisher: {time.time() - t0:.1f}s')

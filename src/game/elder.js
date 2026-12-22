@@ -337,7 +337,7 @@ export class Elder extends Player {
 
   buildLook() {
     const R = this.rig;
-    const rig = [new THREE.Vector4(R.bootX, R.bootCuff, R.soleH, R.sashY)];
+    const rig = [new THREE.Vector4(R.bootX, 0, 0, R.sashY)];
     const sheet = (S, w) => {
       const data = new Float32Array(S.cols * S.rows * 4);
       const tex = new THREE.DataTexture(data, S.cols, S.rows, THREE.RGBAFormat, THREE.FloatType);

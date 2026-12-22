@@ -7,7 +7,7 @@ import { CONFIG } from '../config.js';
 import { Dust } from './dust.js';
 
 // The skater: Hazel, a young woman in an oversized neon-lime tee, baggy black
-// skate shorts, white crew socks and chunky platform skate shoes, her long box
+// skate shorts, white crew socks and slim white skate shoes, her long box
 // braids up in a high ponytail (sculpted in tools/runner/skater.py) - and she
 // doesn't run: she rides. On top of the shared runner (player.js), everything
 // stands on her board, which is a body of its own (its bone is posed here,
@@ -228,6 +228,9 @@ const ease = (x) => x * x * (3 - 2 * x);
 // braids drawn together hard near the tie and loosely at the tips (pullTie
 // on top of pullTip); and its flutter in the wind mostly at the tips (flut).
 const TAIL = { heavy: 1.5, side: 0.45, lift: 0.4, lag: 11, keepTie: 0.95, keepTip: 0.975, pullTie: 0.045, pullTip: 0.006, flut: 0.5 };
+// The two left down to frame her face are lighter, but they've weight enough
+// too: thick braids, they swing with her jolts, they don't fly up on end.
+const FRAMERS = { heavy: 1.25, side: 0.5, lift: 0.35 };
 
 // Her hands: loose and open as she rides, flung wide through her flips,
 // the front one hooked round the board's rail when she ducks, and both
@@ -261,12 +264,12 @@ export class Skater extends Player {
   // --- the look ---------------------------------------------------------------------
   buildLook() {
     this.flutter = new THREE.Vector4();
-    // (what the shader draws her details by: [0] x the socks' tops, y the
-    // shoes' x, w the shorts' hem; [1] x the shoes' collars, z their soles'
-    // height, y and w their heels' and toes' ends; [2] x how far down the
+    // (uRig: [0] x her socks' tops, y her shoes' x, w the shorts' hem; [1]
+    // the space her head's sculpted in: x how much it's scaled, y what
+    // height goes to z, and w how far back it's set; [2] x how far down the
     // arm the sleeves reach, y the tee's hem)
     const R0 = this.rig;
-    const rig = [new THREE.Vector4(R0.sockTop, R0.shoeX, 0, R0.shortsHem), new THREE.Vector4(R0.shoeCollar, R0.shoe[0], R0.soleH, R0.shoe[1]), new THREE.Vector4(R0.tee.end, R0.tee.hem, 0, 0)];
+    const rig = [new THREE.Vector4(R0.sockTop, R0.shoeX, 0, R0.shortsHem), new THREE.Vector4(...R0.headSpace), new THREE.Vector4(R0.tee.end, R0.tee.hem, 0, 0)];
     const mats = makeCharacterMaterials(this.u, palette(COL), rig, 0.0072, null, { style: 'skater', uniforms: { uFlutter: { value: this.flutter } } });
     this.mat = mats.mat;
     this.inkMat = mats.ink;
@@ -1631,7 +1634,7 @@ export class Skater extends Player {
         drag: (tail ? 0.6 : 0.5) * (0.75 + 0.5 * h(1)),
         // (the ponytail's a good weight of braids: it hangs heavier than
         // the few left down to frame her face)
-        heavy: (0.92 + 0.2 * h(2)) * (tail ? TAIL.heavy : 1),
+        heavy: (0.92 + 0.2 * h(2)) * (tail ? TAIL : FRAMERS).heavy,
         freq: 0.75 + 0.55 * h(3),
         flut: 0.6 + 0.5 * h(4),
         // (a braid is a stiffish cord: it bends in long curves, it doesn't
@@ -1734,8 +1737,8 @@ export class Skater extends Player {
         const n = B.n;
         const kd = B.drag;
         const tl = B.tail;
-        const bx = tl ? tgx : gx, bz = tl ? tgz : gz;
-        const gy = gy0 * B.heavy + (tl ? tgyA : gyA);
+        const bx = tl ? tgx : gx * FRAMERS.side, bz = tl ? tgz : gz * FRAMERS.side;
+        const gy = gy0 * B.heavy + (tl ? tgyA : gyA * FRAMERS.lift);
         // (the braid's own clock: its flutter runs down it as a wave)
         const tb = ts * B.freq + B.seed * 17;
         for (let k = 1; k < n; k++) {
