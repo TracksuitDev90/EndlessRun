@@ -1271,7 +1271,12 @@ def polygonise(g):
     verts, faces, _, _ = marching_cubes(vol, 0.0, spacing=(h, h, h))
     verts += g.lo
     if g.target and len(faces) > g.target:
-        verts, faces = fast_simplification.simplify(verts, faces.astype(np.int32), target_count=g.target, agg=5)
+        full = verts, faces.astype(np.int32)
+        verts, faces = fast_simplification.simplify(*full, target_count=g.target, agg=5)
+        # (short of its target, it has been tearing thin things apart to get
+        # there - a strap's face, a fin: gently, then, and as many as it takes)
+        if len(faces) > g.target:
+            verts, faces = fast_simplification.simplify(*full, target_count=g.target, agg=3)
     # back onto the exact surface, with normals from the field itself
     for _ in range(2):
         n = gradient(g.field, verts)

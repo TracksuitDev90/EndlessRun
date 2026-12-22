@@ -682,8 +682,12 @@ SUSP = dict(x0=0.047, x1=0.063, half=0.0085, lift=0.0036, t=0.0026, bottom=0.546
 
 
 def carrier(p, sprims, tprims):
-    """The surface the straps lie on: the shirt and the trousers' waistband."""
-    return np.minimum(shirt_body(p, sprims), trousers_field(p, tprims, ripple=False))
+    """The surface the straps lie on: the shirt (its sleeves too, which fill
+    it out at the shoulders) and the trousers' waistband."""
+    t = shirt_body(p, sprims)
+    for sl in sprims[3]:
+        t = smin(t, smax(sl['upper'](p), (p - sl['S']) @ sl['d'] - SHIRT['sleeve'], 0.004), 0.03)
+    return np.minimum(t, trousers_field(p, tprims, ripple=False))
 
 
 def g_suspenders():
@@ -712,7 +716,7 @@ def g_suspenders():
         x0 = np.sign(p[:, 0]) * (S['x0'] + (S['x1'] - S['x0']) * smooth(0.6, 0.72, p[:, 1]))
         return np.stack([(p[:, 0] - x0) / S['half'], np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('suspenders', MAT['susp'], 0.0013, (-0.11, 0.53, -0.12), (0.11, 0.78, 0.12), field, owners, 1200, tau=0.006, outline=0.6, details=details)
+    return Garment('suspenders', MAT['susp'], 0.0013, (-0.11, 0.53, -0.12), (0.11, 0.78, 0.12), field, owners, 1800, tau=0.006, outline=0.6, details=details)
 
 
 def surface_point(field, p0, d):
