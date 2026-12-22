@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials, makeEnvUniforms } from '../render/shaders.js';
-import { palette, bodyGeometry } from './kit.js';
+import { palette, bodyGeometry, furGeometry } from './kit.js';
 import { TAU, clamp, smooth, Spring } from './rig.js';
 import { CastShadow } from '../render/caster.js';
 
@@ -56,7 +56,7 @@ export const COL = {
 };
 
 // The layers of fur, and how they're combed.
-const SHELLS = 4;
+const SHELLS = 3;
 
 // --- pose channels ---------------------------------------------------------------
 const NAMES = [
@@ -182,7 +182,7 @@ export class Fox {
     const geo = bodyGeometry(this.asset);
     this.mesh = new THREE.SkinnedMesh(geo, this.mat);
     this.inkMesh = new THREE.SkinnedMesh(geo, this.inkMat);
-    this.furMesh = new THREE.SkinnedMesh(shellGeometry(geo, SHELLS), this.shellMat);
+    this.furMesh = new THREE.SkinnedMesh(furGeometry(geo, SHELLS, 0.0055), this.shellMat);
     for (const m of [this.mesh, this.inkMesh, this.furMesh]) {
       m.frustumCulled = false;
       m.renderOrder = -20;
@@ -1118,34 +1118,4 @@ function fitEnd(root, mid, end, b) {
   const l = _v.length() || 1;
   end.copy(mid).addScaledVector(_v, b / l);
   return end;
-}
-
-// The body again, SHELLS times over, for the layers of fur: each copy carries
-// its layer (aShell, 1/SHELLS .. 1); triangles with no fur on them are left
-// out.
-function shellGeometry(geo, layers) {
-  const src = geo.attributes;
-  const count = src.position.count;
-  const fur = src.aD;
-  const idx = geo.index.array;
-  const keep = [];
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
-    if (Math.max(fur.getW(a), fur.getW(b), fur.getW(c)) > 0.0045 && src.aMat.getX(a) !== 5) keep.push(a, b, c);
-  }
-  const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'aD', 'aMat', 'skinIndex', 'skinWeight']) {
-    const a = src[name];
-    const arr = new a.array.constructor(a.array.length * layers);
-    for (let l = 0; l < layers; l++) arr.set(a.array, l * a.array.length);
-    out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
-  }
-  const shell = new Float32Array(count * layers);
-  for (let l = 0; l < layers; l++) shell.fill((l + 1) / layers, l * count, (l + 1) * count);
-  out.setAttribute('aShell', new THREE.BufferAttribute(shell, 1));
-  const total = count * layers;
-  const ix = total < 65536 ? new Uint16Array(keep.length * layers) : new Uint32Array(keep.length * layers);
-  for (let l = 0; l < layers; l++) for (let i = 0; i < keep.length; i++) ix[l * keep.length + i] = keep[i] + l * count;
-  out.setIndex(new THREE.BufferAttribute(ix, 1));
-  return out;
 }

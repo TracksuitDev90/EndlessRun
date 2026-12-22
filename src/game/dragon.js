@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials, makeEnvUniforms } from '../render/shaders.js';
-import { palette, bodyGeometry } from './kit.js';
+import { palette, bodyGeometry, furGeometry } from './kit.js';
 import { TAU, clamp, smooth, Spring } from './rig.js';
 import { CastShadow } from '../render/caster.js';
 
@@ -39,8 +39,8 @@ import { CastShadow } from '../render/caster.js';
 
 export const COL = {
   1: '#2f86c8', // scales
-  2: '#33369a', // mane
-  3: '#f1dd9c', // antlers
+  2: '#3a44b4', // mane
+  3: '#f5e3ab', // antlers
   4: '#2f86c8', // jaw
   5: '#5b2142', // inside the mouth
   6: '#1c2050', // claws
@@ -62,7 +62,7 @@ export const COL = {
   25: '#bdf2f2', // the light on her muzzle
   26: '#163a7a', // her brows
   27: '#ffd56a', // the iris round the pupil
-  28: '#6a3fc4', // the mane's violet
+  28: '#7443c8', // the mane's violet
   29: '#33c6c8', // the mane's teal sheen
   30: '#c8fbff', // the shine on her scales
 };
@@ -215,7 +215,7 @@ export class Dragon {
     const geo = bodyGeometry(this.asset);
     this.mesh = new THREE.SkinnedMesh(geo, this.mat);
     this.inkMesh = new THREE.SkinnedMesh(geo, this.inkMat);
-    this.furMesh = new THREE.SkinnedMesh(shellGeometry(geo, SHELLS), this.shellMat);
+    this.furMesh = new THREE.SkinnedMesh(furGeometry(geo, SHELLS), this.shellMat);
     for (const m of [this.mesh, this.inkMesh, this.furMesh]) {
       m.frustumCulled = false;
       m.renderOrder = -20;
@@ -1043,32 +1043,4 @@ function fitEnd(mid, end, b) {
   const l = _v.length() || 1;
   end.copy(mid).addScaledVector(_v, b / l);
   return end;
-}
-
-// Her mane again, SHELLS times over, for the layers of its fur (only the
-// mane grows them).
-function shellGeometry(geo, layers) {
-  const src = geo.attributes;
-  const count = src.position.count;
-  const idx = geo.index.array;
-  const keep = [];
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i];
-    if (src.aMat.getX(a) === 2 && src.aMat.getX(idx[i + 1]) === 2 && src.aMat.getX(idx[i + 2]) === 2) keep.push(a, idx[i + 1], idx[i + 2]);
-  }
-  const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'aD', 'aMat', 'skinIndex', 'skinWeight']) {
-    const a = src[name];
-    const arr = new a.array.constructor(a.array.length * layers);
-    for (let l = 0; l < layers; l++) arr.set(a.array, l * a.array.length);
-    out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
-  }
-  const shell = new Float32Array(count * layers);
-  for (let l = 0; l < layers; l++) shell.fill((l + 1) / layers, l * count, (l + 1) * count);
-  out.setAttribute('aShell', new THREE.BufferAttribute(shell, 1));
-  const total = count * layers;
-  const ix = total < 65536 ? new Uint16Array(keep.length * layers) : new Uint32Array(keep.length * layers);
-  for (let l = 0; l < layers; l++) for (let i = 0; i < keep.length; i++) ix[l * keep.length + i] = keep[i] + l * count;
-  out.setIndex(new THREE.BufferAttribute(ix, 1));
-  return out;
 }

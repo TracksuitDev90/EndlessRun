@@ -7,10 +7,10 @@ into each other, polygonised, skinned by which volume owns each point,
 linework drawn by the game's character shader), to his reference sheet
 (tools/characters/elder-sheet.jpg): an incredibly old man, the tallest of the
 runners - about two metres stood up straight, though he never is: he goes
-bent at the waist. Rail thin but for a round pot belly; a long, weathered,
-sun-tanned face with a long hooked nose and big ears that stand out from his
-head; short, wispy white hair round the back and sides of a bald crown, flying
-up in wisps; bushy white brows; large orange glasses; a drooping moustache
+bent at the waist. Rail thin, a little pot belly on him; a long, weathered
+face, pale and papery, with an enormously long nose and big ears that stand
+out from his head; long white hair swept straight back off a high forehead,
+down to his collar; bushy white brows; large orange glasses; a drooping moustache
 running into an incredibly long white beard (all but its roots is simulated in
 the game - src/game/elder.js - so that it streams and swings round him); a
 flowing teal robe, open down the front over a sea-green under-robe, its hood
@@ -36,7 +36,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import build as B  # noqa: E402
 import hands  # noqa: E402
-from build import V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, torus_y, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
+from build import creases, pipes, smin_prim, V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, torus_y, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'elder')
 SIDES = [(-1, 'L'), (1, 'R')]
@@ -251,21 +251,21 @@ def skull(p):
 
 def ear_prims(s):
     R = rot_y(s * 0.82) @ rot_z(-s * 0.16)
-    c = V(s * 0.112, 1.862, 0.022)
-    shell = ellipsoid(c, (0.013, 0.058, 0.038), R)
-    lobe = ellipsoid(c + V(s * 0.006, -0.05, -0.006), (0.011, 0.022, 0.021), R)
+    c = V(s * 0.124, 1.862, 0.024)
+    shell = smin_prim(ellipsoid(c, (0.0125, 0.052, 0.042), R), ellipsoid(c + R @ V(s * 0.002, 0.034, 0.012), (0.011, 0.034, 0.028), R @ rot_x(0.35)), 0.02)
+    lobe = ellipsoid(c + V(s * 0.002, -0.052, -0.006), (0.0115, 0.022, 0.019), R)
     # the bowl of the ear, hollowed out of its front
     n = R @ V(0, 0, -1)
-    bowl = ellipsoid(c + 0.011 * n + V(s * 0.004, 0.004, 0), (0.008, 0.04, 0.024), R)
+    bowl = ellipsoid(c + 0.0125 * n + V(s * 0.004, 0.006, 0), (0.0105, 0.045, 0.028), R)
     return shell, lobe, bowl
 
 
 def g_head():
     cran, face, cheeks, brow, jaw, chin = head_prims()
-    # the nose: long and hooked - a hump on the bridge, a heavy drooping tip
-    # hooking down over the moustache, flared wings
-    nose = stroke([V(0, 1.876, -0.096), V(0, 1.852, -0.132), V(0, 1.82, -0.16), V(0, 1.8, -0.155)], [0.011, 0.0145, 0.019, 0.013])
-    wings = [ellipsoid((s * 0.017, 1.807, -0.132), (0.016, 0.013, 0.017)) for s, _ in SIDES]
+    # the nose: enormously long - out from between his eyes and down, fuller
+    # all the way to a heavy drooping tip that hangs over the moustache
+    nose = stroke([V(0, 1.882, -0.095), V(0, 1.858, -0.132), V(0, 1.816, -0.164), V(0, 1.777, -0.181), V(0, 1.757, -0.181)], [0.0105, 0.0145, 0.0185, 0.0195, 0.0125])
+    wings = [ellipsoid((s * 0.0165, 1.808, -0.137), (0.0125, 0.015, 0.018), rot_x(0.5)) for s, _ in SIDES]
     ears = [ear_prims(s) for s, _ in SIDES]
     # a long, thin neck rising out of the robe's collar
     neck = round_cone((0, 1.56, 0.022), (0, 1.79, 0.008), 0.041, 0.039)
@@ -291,7 +291,7 @@ def g_head():
         ear = own[:, 10:14].sum(1)
         return np.concatenate([p, ear[:, None]], 1)
 
-    return Garment('head', MAT['face'], 0.0022, (-0.17, 1.48, -0.19), (0.17, 2.03, 0.16), field, owners, 2900, details=details)
+    return Garment('head', MAT['face'], 0.0022, (-0.19, 1.48, -0.215), (0.19, 2.03, 0.16), field, owners, 3400, details=details, outline=0.6)
 
 
 def on_cran(theta, elev, lift=0.0):
@@ -312,99 +312,107 @@ def wisp(pts, r0):
     return stroke([V(*q) for q in pts], radii)
 
 
+def over(al, ph, lift=0.0):
+    """A point on the cranium by degrees: ph over the top of the head from
+    the front (0) by the crown (90) to the back (180) and on down to the
+    nape, al off to the side (+ his left); lifted off it along its normal."""
+    a, h = math.radians(al), math.radians(ph)
+    c, r = V(*CRAN[0]), V(*CRAN[1])
+    u = V(math.sin(a), math.cos(a) * math.sin(h), -math.cos(a) * math.cos(h))
+    n = u / r ** 2
+    return c + r * u + n / np.linalg.norm(n) * lift
+
+
+def on_face(th, y, lift=0.0):
+    """A point on his face at height y, at azimuth th round from the front,
+    standing off the skin by lift."""
+    t = np.linspace(0.02, 0.2, 400)
+    q = np.stack([math.sin(th) * t, np.full(400, y), -0.015 - math.cos(th) * t], 1)
+    return q[np.argmax(skull(q) > lift)]
+
+
 def g_hair():
-    """Short, wispy white hair: a thin fringe of it round the back and sides
-    of a bald crown, from over the ears to the nape, combed back and flying
-    up and out in wisps; a few strands across the top; bushy white brows
-    springing up and out over his glasses; the moustache."""
+    """A full head of long white hair, swept straight back off his high
+    forehead in thick locks, over the crown and down to his collar where their
+    ends flick out; more of it swept back over his ears; stray hairs curling
+    off all over; and his brows, bushy and pale, drawn up in the middle and
+    drooping away to the sides, so that he always looks a little sorry."""
 
     def cap(p):
-        return skull(p) - 0.006
+        return skull(p) - 0.0085
 
-    # where it grows: round the back and sides, from the temples above the
-    # ears; none on the crown or the face
-    def grows(p):
+    # the hairline: high over the forehead, back a little at the temples,
+    # over the ears and down behind them to a low nape
+    def hairline(p):
         th = np.abs(np.arctan2(p[:, 0], -(p[:, 2] - 0.012)))
-        top = np.interp(th, [0, 1.1, 1.35, 1.6, 2.2, math.pi], [1.8, 1.8, 1.905, 1.93, 1.94, 1.935])
-        bot = np.interp(th, [0, 1.15, 1.3, 1.5, 2.2, math.pi], [9, 9, 1.88, 1.87, 1.8, 1.79])
-        return np.maximum(p[:, 1] - top, bot - p[:, 1])
+        return np.interp(th, [0, 0.4, 0.8, 1.1, 1.35, 1.6, 1.85, 2.4, math.pi], [1.962, 1.965, 1.957, 1.93, 1.9, 1.905, 1.84, 1.785, 1.775])
 
-    base = Prim(lambda p: smax(cap(p), grows(p), 0.008), (-0.13, 1.74, -0.06), (0.13, 1.97, 0.14))
+    base = Prim(lambda p: smax(cap(p), hairline(p) - p[:, 1], 0.008), (-0.14, 1.72, -0.12), (0.14, 2.03, 0.15))
     rnd = np.random.default_rng(23)
-    side, top, brows = [], [], []
-    # locks round the sides and back: rooted above and behind the ears and
-    # round the back of the head, combed back and down over the skull and
-    # falling past it to the nape, their ends wisping out and away (none
-    # over the ears: they stand out clear of it)
-    for row, (el, ln, th0) in enumerate([(0.42, 0.11, 1.32), (0.16, 0.09, 1.95)]):
-        for th in np.linspace(th0, math.pi, 6 - row):
-            for s in (-1, 1):
-                if th > 3.1 and s > 0:
-                    continue
-                t = s * (th + rnd.uniform(-0.06, 0.06))
-                e = el + rnd.uniform(-0.04, 0.04)
-                L = ln + rnd.uniform(-0.015, 0.015)
-                # (combed back: the further forward it grows, the more it sweeps round)
-                sweep = s * 0.5 * smooth(2.3, 1.4, th)
-                a, n = on_cran(t, e, 0.003)
-                b, n1 = on_cran(t + sweep, e - 0.3 - 0.15 * smooth(1.9, 2.5, th), 0.01)
-                out = V(math.sin(t + sweep), 0, -math.cos(t + sweep))
-                c = b + V(0, -L * 0.4 * smooth(1.6, 2.3, th), 0) + out * 0.01 + n1 * 0.005
-                tip = c + V(0, -L * 0.22, 0.01) + out * (0.022 + rnd.uniform(0, 0.016)) + V(0, rnd.uniform(-0.006, 0.012), 0)
-                side.append(wisp([a, b, c, tip], 0.0135 + rnd.uniform(0, 0.003)))
-    # a couple of flyaway wisps standing out over the ears
-    for t, el in [(-1.75, 0.5), (1.8, 0.47)]:
-        a, n = on_cran(t, el, 0.002)
-        out = V(math.sin(t), 0, -math.cos(t))
-        b = a + n * 0.02 + V(0, 0.004, 0.006)
-        c = b + out * 0.03 + V(0, 0.006, 0.014)
-        side.append(wisp([a, b, c], 0.0065))
-    # a few long strands across the bald top, lifting at their ends
-    for x0, z0, ln in [(-0.022, 0.035, 0.07), (0.014, 0.015, 0.06), (0.002, 0.065, 0.08)]:
-        a = V(x0, 1.988, z0)
-        b = a + V(x0 * 0.4, 0.008, -0.025)
-        c = b + V(x0 * 0.6 + 0.008, 0.012, -ln * 0.45)
-        top.append(wisp([a, b, c], 0.005))
-    # brows: bushy, sprouting from over the inner corner of the eye and
-    # springing up and out past the frames, in a few tufts
+    J = lambda k: rnd.uniform(-k, k)
+    side, back, top, brows = [], [], [], []
+    # off the forehead, back over the crown
+    for al in (-56, -40, -25, -9, 6, 21, 37, 54):
+        p0 = 49 + 0.24 * abs(al) + J(2)
+        q = [over(al, p0, -0.002), over(al * 1.05 + J(3), p0 + 24, 0.0135), over(al * 1.05 + J(4), p0 + 62, 0.013), over(al * 0.95 + J(5), p0 + 98, 0.0155)]
+        tip = q[-1] + V(q[-1][0] * 0.12 + J(0.006), -0.032, 0.012 + rnd.uniform(0, 0.012))
+        back.append(stroke(q + [tip], [0.009, 0.0165, 0.0185, 0.0145, 0.0015]))
+    # down the back of the head to his collar
+    for ph0, als, fall, r0 in [(106, (-62, -44, -27, -9, 9, 27, 44, 62), 0.098, 0.0185), (150, (-58, -37, -18, 0, 18, 37, 58), 0.088, 0.0165)]:
+        for al in als:
+            al = al + J(4)
+            a, b, c = over(al, ph0, 0.002), over(al * 1.02, ph0 + 30, 0.0145), over(al, ph0 + 56, 0.018)
+            f = fall + J(0.014)
+            d = c + V(c[0] * 0.05 + J(0.008), -f * 0.6, 0.004)
+            e = d + V(c[0] * 0.22 + J(0.012), -f * 0.42, 0.022 + rnd.uniform(0, 0.022))
+            back.append(stroke([a, b, c, d, e], [r0 * k for k in (0.6, 1.0, 1.0, 0.75, 0.08)]))
+    # swept back from the temples over the tops of his ears
+    for s in (-1, 1):
+        for e0, e1, e2, dy, r0 in [(0.4, 0.44, 0.12, -0.055, 0.0135), (0.58, 0.6, 0.3, -0.05, 0.016), (0.74, 0.78, 0.5, -0.045, 0.0165)]:
+            q = [on_cran(s * 1.05, e0, 0.0)[0], on_cran(s * 1.45, e1, 0.013)[0], on_cran(s * 1.95, e2, 0.016)[0]]
+            c = on_cran(s * 2.3, e2 - 0.35, 0.02)[0]
+            tip = c + V(s * (0.016 + rnd.uniform(0, 0.012)), dy * 0.7, 0.016)
+            side.append(stroke(q + [c, tip], [r0 * k for k in (0.5, 0.95, 1.0, 0.7, 0.08)]))
+    # stray hairs, curling off the crown and out over his ears
+    for al, ph, L, turn in [(12, 80, 0.075, -1), (-36, 90, 0.07, -1), (60, 100, 0.075, 1), (-62, 104, 0.075, -1), (67, 60, 0.055, 1), (-68, 64, 0.055, -1)]:
+        a = over(al, ph, 0.004)
+        n = over(al, ph, 1.0) - over(al, ph, 0.0)
+        t = over(al, ph + 6, 0.0) - over(al, ph, 0.0)
+        t = t / np.linalg.norm(t)
+        w = np.cross(n, t) * turn
+        top.append(stroke([a, a + n * L * 0.3 + t * L * 0.2, a + n * L * 0.45 + t * L * 0.5 + w * L * 0.15, a + n * L * 0.36 + t * L * 0.8 + w * L * 0.4, a + n * L * 0.16 + t * L * 0.86 + w * L * 0.62], [0.0085, 0.0062, 0.0046, 0.003, 0.0007]))
+    # brows: bushy tufts, up at the inner end, drooping past the frames
     for s, L in SIDES:
         tufts = []
-        for k, (x0, y0, x1, y1) in enumerate([(0.018, 1.888, 0.06, 1.9), (0.032, 1.892, 0.083, 1.912), (0.046, 1.889, 0.098, 1.906)]):
-            a = V(s * x0, y0, -0.094 + 0.012 * k)
-            b = V(s * (x0 + x1) / 2, (y0 + y1) / 2 + 0.006, -0.1 + 0.014 * k)
-            c = V(s * x1, y1 + 0.004 * k, -0.088 + 0.016 * k)
-            tufts.append(wisp([a, b, c], 0.0105 - 0.001 * k))
+        for x0, y0, x1, y1, r0 in [(0.013, 1.9, 0.034, 1.913, 0.0078), (0.018, 1.899, 0.052, 1.906, 0.0092), (0.032, 1.902, 0.07, 1.895, 0.009), (0.046, 1.899, 0.085, 1.88, 0.0078)]:
+            z = lambda x: -0.107 + 5.2 * x * x
+            tufts.append(stroke([V(s * x0, y0, z(x0)), V(s * (x0 + x1) / 2, (y0 + y1) / 2 + 0.004, z((x0 + x1) / 2) - 0.004), V(s * x1, y1, z(x1) - 0.002)], [r0 * 0.7, r0, r0 * 0.12]))
         brows.append(tufts)
 
     def field(p):
         d = base(p)
-        for q in side + top:
-            d = smin(d, q(p), 0.006)
-        for tufts in brows:
-            for q in tufts:
-                d = smin(d, q(p), 0.004)
+        for q in back + side:
+            d = smin(d, q(p), 0.0045)
+        for q in top + brows[0] + brows[1]:
+            d = smin(d, q(p), 0.003)
         return d
 
     head = rigid('head')
-    owners = [(base, head)]
-    owners += [(q, along(lambda p: p[:, 0], [(-0.07, 'wispL'), (-0.03, 'head'), (0.03, 'head'), (0.07, 'wispR')])) for q in side]
-    owners += [(q, rigid('wispT')) for q in top]
+    swing = along(lambda p: p[:, 0], [(-0.075, 'wispL'), (-0.03, 'head'), (0.03, 'head'), (0.075, 'wispR')])
+    # (the ends of the locks behind lift with the crown's as he runs)
+    fall = lambda q: by_y([(1.8, 'wispT'), (1.88, 'head')])
+    owners = [(base, head)] + [(q, fall(q)) for q in back] + [(q, swing) for q in side] + [(q, rigid('wispT')) for q in top]
     for tufts, (s, L) in zip(brows, SIDES):
         owners += [(q, rigid('brow' + L)) for q in tufts]
-
-    def details(p, n, own):
-        # x: on a lock (strands are drawn along them); y: on a brow
-        nb = len(brows[0]) + len(brows[1])
-        return np.stack([1 - own[:, 0], own[:, -nb:].sum(1), np.zeros(len(p)), np.zeros(len(p))], 1)
-
-    return Garment('hair', MAT['hair'], 0.0022, (-0.2, 1.7, -0.16), (0.2, 2.1, 0.2), field, owners, 3000, tau=0.006, details=details)
+    locks = back + side + top + brows[0] + brows[1]
+    return Garment('hair', MAT['hair'], 0.0021, (-0.24, 1.66, -0.17), (0.24, 2.12, 0.24), field, owners, 5000, tau=0.005, details=B.hair_details(locks, 1, CRAN[0], 0.1), outline=0.6)
 
 
 # The beard: sculpted, only what sits still on the face - the hair over the
 # jaw and cheeks, up to the sideburns, and the drooping moustache; the long
 # beard hangs from under it (simulated: src/game/elder.js), its roots pinned
 # along this line under the jaw (head space, by angle round from the chin).
-BEARD = dict(c=(0.0, 1.792, -0.024), rx=0.088, rz=0.05, y0=1.742, y1=1.8, reach=1.36, cols=11)
+BEARD = dict(c=(0.0, 1.79, -0.03), rx=0.074, rz=0.046, y0=1.738, y1=1.79, reach=1.36, cols=11)
 
 
 def beard_root(u):
@@ -417,63 +425,54 @@ def beard_root(u):
 
 
 def g_beard():
-    """The hair of the beard where it grows on his face, big and bushy: over
-    the jaw and the chin and well out from them, up the cheeks under the
-    cheekbones to the sideburns, full jowls of it either side, its surface
-    broken into tufts; and the moustache drooping from under his nose over his
-    mouth and down into it."""
+    """The hair of the beard where it grows on his face: from the sideburns
+    down over the jaw in long, waving locks, all drawn in toward the long
+    beard under his chin and running down over the top of it; and the
+    moustache, two sweeps of it from under his nose, down over his mouth and
+    away into the rest."""
 
     def growth(p):
         th = np.abs(np.arctan2(p[:, 0], -(p[:, 2] + 0.01)))
-        top = np.interp(th, [0, 0.25, 0.55, 0.95, 1.25, 1.42, 1.6], [1.787, 1.792, 1.815, 1.834, 1.866, 1.89, 1.89])
+        top = np.interp(th, [0, 0.25, 0.55, 0.95, 1.25, 1.42, 1.6], [1.8, 1.803, 1.808, 1.826, 1.86, 1.89, 1.89])
         return np.maximum(p[:, 1] - top, (th - 1.5) * 0.1)
 
-    # (thicker the lower it grows: it stands well out from the jaw and chin)
-    thick = lambda p: 0.011 + 0.04 * smooth(1.84, 1.74, p[:, 1])
-    mass = Prim(lambda p: smax(skull(p) - thick(p), growth(p), 0.012), (-0.15, 1.64, -0.17), (0.15, 1.92, 0.1))
-    # it fills right out under the chin, where the long beard hangs from, and
-    # in jowls either side
-    chinful = ellipsoid((0, 1.742, -0.056), (0.096, 0.062, 0.072))
-    jowls = [ellipsoid((s * 0.064, 1.775, -0.045), (0.052, 0.058, 0.056)) for s, _ in SIDES]
-    # tufts breaking up its surface (seeded, so the same every build)
+    thick = lambda p: 0.007 + 0.017 * smooth(1.83, 1.75, p[:, 1])
+    mass = Prim(lambda p: smax(skull(p) - thick(p), growth(p), 0.01), (-0.15, 1.64, -0.17), (0.15, 1.92, 0.1))
+    # it fills right out under the chin, where the long beard hangs from
+    chinful = ellipsoid((0, 1.735, -0.06), (0.076, 0.06, 0.056))
     rnd = np.random.default_rng(31)
-    tufts = []
-    for th in np.linspace(-1.35, 1.35, 9):
-        for row, y in enumerate((1.79, 1.755, 1.72)):
-            if row == 2 and abs(th) > 1.0:
-                continue
-            r = 0.105 - 0.012 * row + rnd.uniform(-0.006, 0.006)
-            c = V(math.sin(th) * r * 0.85, y + rnd.uniform(-0.008, 0.008), -0.03 - math.cos(th) * r * 0.62)
-            tufts.append(stroke([c + V(0, 0.018, 0.008), c, c + V(math.sin(th) * 0.008, -0.028, -math.cos(th) * 0.006)], [0.02, 0.019, 0.008]))
+    J = lambda k: rnd.uniform(-k, k)
+    locks = []
+    # the cheeks' locks, two layers of them
+    for row, (ths, drop, r0) in enumerate([(np.linspace(-1.36, 1.36, 10), 0.03, 0.0145), (np.linspace(-1.2, 1.2, 9), 0.0, 0.0155)]):
+        for th in ths:
+            y = np.interp(abs(th), [0, 0.5, 0.95, 1.36], [1.782, 1.79, 1.812, 1.862]) - drop
+            a, b = on_face(th, y, 0.002), on_face(th * 0.98, y - 0.034, 0.014)
+            w = J(0.008)
+            c = V(math.sin(th) * 0.084 + w, 1.735 - 0.01 * row + J(0.006), -0.05 - math.cos(th) * 0.058)
+            if c[1] > b[1] - 0.015:
+                c[1] = b[1] - 0.02
+            d = V(c[0] * 0.9 - w * 1.6, c[1] - 0.038, c[2] - 0.004)
+            e = V(c[0] * 0.8 + w, d[1] - 0.032 - rnd.uniform(0, 0.02), d[2] - 0.004)
+            locks.append(stroke([a, b, c, d, e], [r0 * k for k in (0.55, 1.0, 1.05, 0.72, 0.09)]))
+    # the moustache
     stache = []
     for s, _ in SIDES:
-        stache.append(stroke([V(s * 0.004, 1.798, -0.146), V(s * 0.034, 1.791, -0.14), V(s * 0.062, 1.764, -0.12), V(s * 0.072, 1.722, -0.104)], [0.015, 0.019, 0.016, 0.006]))
+        stache.append(stroke([V(s * 0.004, 1.803, -0.128), V(s * 0.022, 1.79, -0.137), V(s * 0.043, 1.757, -0.129), V(s * 0.05, 1.712, -0.122), V(s * 0.043, 1.672, -0.121)], [0.0125, 0.0165, 0.015, 0.0105, 0.0012]))
+        stache.append(stroke([V(s * 0.003, 1.796, -0.124), V(s * 0.014, 1.77, -0.133), V(s * 0.019, 1.732, -0.13), V(s * 0.011, 1.69, -0.126)], [0.0125, 0.0145, 0.012, 0.0012]))
 
     def field(p):
-        d = smin(mass(p), chinful(p), 0.025)
-        for q in jowls:
-            d = smin(d, q(p), 0.025)
-        for q in tufts:
-            d = smin(d, q(p), 0.012)
-        for q in stache:
-            d = smin(d, q(p), 0.008)
+        d = smin(mass(p), chinful(p), 0.02)
+        for q in locks + stache:
+            d = smin(d, q(p), 0.0045)
         return d
 
     head = rigid('head')
-    owners = [(mass, head), (chinful, head)] + [(q, head) for q in jowls] + [(q, head) for q in tufts] + [(q, head) for q in stache]
-    ns = len(stache)
-
-    def details(p, n, own):
-        # x: 1 (strands everywhere), y: on the moustache
-        return np.stack([np.ones(len(p)), own[:, -ns:].sum(1), np.zeros(len(p)), np.zeros(len(p))], 1)
-
-    def mats(p, n, own):
-        return np.full(len(p), MAT['hair'])
-
-    return Garment('beard', MAT['hair'], 0.002, (-0.16, 1.62, -0.19), (0.16, 1.93, 0.11), field, owners, 2300, tau=0.006, details=details, mats=mats)
+    owners = [(mass, head), (chinful, head)] + [(q, head) for q in locks + stache]
+    return Garment('beard', MAT['hair'], 0.002, (-0.16, 1.6, -0.19), (0.16, 1.93, 0.11), field, owners, 3000, tau=0.005, details=B.hair_details(locks + stache, 2, (0, 1.79, 0.0), 0.1), outline=0.6)
 
 
-GLASSES = dict(y=1.86, z=-0.122, half=(0.029, 0.022), r=0.0048, gap=0.017, tilt=0.12)
+GLASSES = dict(y=1.862, z=-0.132, half=(0.0345, 0.0245), r=0.0036, gap=0.0175, tilt=0.12)
 
 
 def g_glasses():
@@ -491,7 +490,7 @@ def g_glasses():
         def rim_fn(p, c=c, R=R):
             q = (p - c) @ R
             # a rounded rectangle in the lens plane, swept by a round tube
-            k = 0.009
+            k = 0.008
             dx = np.abs(q[:, 0]) - (hx - k)
             dy = np.abs(q[:, 1]) - (hy - k)
             ring = np.sqrt(np.maximum(dx, 0) ** 2 + np.maximum(dy, 0) ** 2) + np.minimum(np.maximum(dx, dy), 0) - k
@@ -500,12 +499,12 @@ def g_glasses():
         parts.append(Prim(rim_fn, c - V(hx + 0.01, hy + 0.01, 0.02), c + V(hx + 0.01, hy + 0.01, 0.02)))
         # the arm, from the rim's outer corner back over the ear
         a = c + V(s * (hx - 0.002), 0.012, 0.004)
-        parts.append(stroke([a, a + V(s * 0.03, 0.0, 0.03), V(s * 0.103, G['y'] + 0.006, -0.005), V(s * 0.11, G['y'] - 0.008, 0.035)], [0.0035, 0.003, 0.003, 0.003]))
+        parts.append(stroke([a, a + V(s * 0.03, 0.0, 0.03), V(s * 0.107, G['y'] + 0.012, -0.012), V(s * 0.114, G['y'] - 0.002, 0.035)], [0.0035, 0.003, 0.003, 0.003]))
     bridge = stroke([V(-G['gap'] - 0.002, G['y'] + 0.008, G['z'] + 0.002), V(0, G['y'] + 0.014, G['z'] + 0.004), V(G['gap'] + 0.002, G['y'] + 0.008, G['z'] + 0.002)], [0.0035, 0.0035, 0.0035])
     parts.append(bridge)
     U = union(parts)
     owners = [(q, rigid('head')) for q in parts]
-    return Garment('glasses', MAT['glasses'], 0.0013, U.lo - 0.01, U.hi + 0.01, U, owners, 1400, tau=0.004, outline=0.7)
+    return Garment('glasses', MAT['glasses'], 0.0013, U.lo - 0.01, U.hi + 0.01, U, owners, 1400, tau=0.004, outline=0.45)
 
 
 # --------------------------------------------------------------------------------
@@ -515,11 +514,11 @@ def g_glasses():
 ROBE = dict(
     chest=((0, 1.42, 0.022), (0.132, 0.16, 0.094)),
     yoke=((0, 1.553, 0.016), (0.148, 0.062, 0.086)),
-    belly=((0, 1.16, -0.05), (0.142, 0.15, 0.158)),  # a round pot belly, out in front
+    belly=((0, 1.16, -0.024), (0.136, 0.15, 0.124)),  # a little pot belly, for one so thin
     waist=((0, 1.05, -0.004), (0.138, 0.08, 0.112)),
     cap=0.058,
 )
-BELL = dict(r0=0.054, r1=0.108, end=0.33, point=0.055, shell=0.01)  # the bell sleeves (flare radii, how far down the arm they end)
+BELL = dict(r0=0.056, r1=0.118, end=0.33, point=0.055, shell=0.01)  # the bell sleeves (flare radii, how far down the arm they end)
 
 
 def robe_prims():
@@ -536,6 +535,8 @@ def robe_prims():
             cap=ellipsoid(S + 0.02 * d - 0.008 * out, (R_['cap'], R_['cap'], R_['cap'] * 0.92)),
             upper=round_cone(S + 0.01 * d, E, 0.056, 0.054),
             bell=round_cone(E - 0.02 * d, end + BELL['point'] * d, BELL['r0'], BELL['r1']),
+            # the short cape over his shoulder, hanging to the elbow
+            cape=round_cone(S - 0.012 * out + 0.0 * d, S + 0.34 * d + 0.012 * out, 0.066, 0.122),
         ))
     return chest, yoke, belly, waist, sleeves
 
@@ -559,6 +560,15 @@ def bell_end(p, sl):
     return u - (UPPER_ARM + BELL['end'] + BELL['point'] * 0.5 * (1 + back) ** 1.5)
 
 
+def cape_end(p, sl):
+    """> 0 past the hem of the short cape over his shoulder: ragged, hanging
+    in points before and behind."""
+    q = p - sl['S']
+    u = q @ sl['d']
+    a = np.arctan2(p[:, 2], q @ sl['out'])
+    return u - (0.245 + 0.05 * np.abs(np.sin(a * 1.0 + 0.35)) ** 2.0 + 0.012 * (np.abs((a * 1.9) % 2 - 1) - 0.5))
+
+
 def robe_smooth(p, prims):
     t = robe_body(p, prims)
     for sl in prims[4]:
@@ -576,30 +586,33 @@ def vneck(p):
 def g_robe():
     prims = robe_prims()
     chest, yoke, belly, waist, sleeves = prims
-    collar = torus_axis((0, 1.598, 0.01), (0, 1, 0.1), 0.06, 0.013)
-    neckhole = round_cone((0, 1.55, 0.016), (0, 1.75, 0.01), 0.05, 0.05)
+    # (the hood's cloth gathered round his neck in a deep, loose roll)
+    collar = torus_axis((0, 1.59, 0.012), (0, 1, 0.24), 0.079, 0.021)
+    neckhole = round_cone((0, 1.55, 0.016), (0, 1.75, 0.01), 0.057, 0.06)
 
     def field(p):
         y = p[:, 1]
         t = robe_body(p, prims)
         # loose cloth: soft long folds hanging down the front and back
-        t = t + 0.003 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 7 + y * 4) * smooth(1.45, 1.25, y)
+        t = t + (0.006 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.1 + 0.25 * np.sin(y * 9)) + 0.0055 * creases(p, (14, 4, 14), 5)) * smooth(1.52, 1.25, y)
         # the under-robe lies a touch below the outer robe's open edges
         t = t + 0.005 * smooth(0.004, -0.004, vneck(p))
         t = smax(t, SKIRT_TOP - y, 0.01)
-        t = smin(t, collar(p), 0.012)
+        t = smin(t, collar(p) + 0.005 * creases(p, (9, 22, 9), 8), 0.012)
         t = smax(t, -neckhole(p), 0.008)
         for sl in sleeves:
             u = (p - sl['S']) @ sl['d']
-            up = sl['upper'](p)
-            bell = sl['bell'](p)
+            # (creased where the sleeve gathers at the elbow)
+            gather = 0.007 * creases(p, (11, 19, 11), 27, lean=0.8) * smooth(0.18, 0.3, u) * smooth(0.46, 0.36, u)
+            up = sl['upper'](p) + gather
+            bell = sl['bell'](p) + gather + (0.008 * creases(p, (15, 4, 15), 17) - 0.007) * smooth(0.36, 0.5, u)
             # the bell is a shell, open at its end
             shell = smax(bell, -(bell + BELL['shell']), 0.004)
             shell = smax(shell, bell_end(p, sl), 0.006)
             s = smin(up, shell, 0.03)
-            # creases where the sleeve gathers at the elbow
-            s = s + 0.003 * np.sin(u * 60) * smooth(0.2, 0.3, u) * smooth(0.42, 0.34, u)
             t = smin(t, s, 0.045)
+            cape = sl['cape'](p) + 0.008 * creases(p, (17, 4, 17), 37) * smooth(0.02, 0.16, u)
+            t = smin(t, smax(smax(cape, -(cape + BELL['shell']), 0.004), cape_end(p, sl), 0.005), 0.012)
         return t
 
     torso_w = by_y([(1.06, 'hips'), (1.16, 'spine'), (1.3, 'spine'), (1.4, 'chest')])
@@ -608,7 +621,8 @@ def g_robe():
     for sl, (s, L) in zip(sleeves, SIDES):
         w = by_axis(sl['S'], sl['d'], [(-0.02, 'clav' + L), (0.1, 'arm' + L), (0.29, 'arm' + L), (0.35, 'fore' + L)])
         bw = by_axis(sl['S'], sl['d'], [(0.29, 'arm' + L), (0.35, 'fore' + L), (0.43, 'fore' + L), (0.5, 'cuff' + L)])
-        owners += [(sl['cap'], w), (sl['upper'], w), (sl['bell'], bw)]
+        cw = by_axis(sl['S'], sl['d'], [(-0.02, 'clav' + L), (0.27, 'arm' + L)])
+        owners += [(sl['cap'], w), (sl['upper'], w), (sl['bell'], bw), (Prim(lambda p, sl=sl: np.maximum(np.maximum(sl['cape'](p), -(sl['cape'](p) + BELL['shell'])), cape_end(p, sl)), sl['cape'].lo, sl['cape'].hi), cw)]
     arms = [arm_frame(s) for s, _ in SIDES]
 
     def details(p, n, own):
@@ -620,15 +634,27 @@ def g_robe():
         # edge (m, < 0 inside it), w: on the inside of a bell sleeve
         bell = np.stack([sl['bell'](p) for sl in sleeves], 1).min(1)
         inside = (bell < -BELL['shell'] * 0.5).astype(float) * (1 - torso)
+        # (on the short cape: its own underside)
+        cape = own[:, n_torso + 3] + own[:, n_torso + 7]
+        under = np.stack([sl['cape'](p) for sl in sleeves], 1).min(1) < -BELL['shell'] * 0.5
+        inside = np.where(cape > 0.5, under, inside)
         return np.stack([torso, u, vneck(p), inside], 1)
 
     def mats(p, n, own):
         return np.where((vneck(p) < 0) & (own[:, :4].sum(1) > 0.5), MAT['under'], MAT['robe'])
 
-    return Garment('robe', MAT['robe'], 0.0042, (-0.52, 0.8, -0.25), (0.52, 1.68, 0.17), field, owners, 5800, tau=0.014, details=details, mats=mats)
+    g = Garment('robe', MAT['robe'], 0.004, (-0.54, 0.8, -0.25), (0.54, 1.68, 0.19), field, owners, 7600, tau=0.012, details=details, mats=mats, outline=0.75)
+
+    def loose(p, n, own):
+        d = details(p, n, own)
+        cape = own[:, n_torso + 3] + own[:, n_torso + 7]
+        return np.maximum(cape * smooth(0.06, 0.26, d[:, 1]), (1 - d[:, 0]) * 0.8 * smooth(0.36, 0.6, d[:, 1]))
+
+    g.loose = loose
+    return g
 
 
-HOOD = dict(top=1.665, mid=1.6, tip=1.38, half=0.13, puff=0.036, inner=0.014)
+HOOD = dict(top=1.672, mid=1.592, tip=1.33, half=0.158, puff=0.05, inner=0.012)
 
 
 def g_hood():
@@ -647,6 +673,8 @@ def g_hood():
         body = smooth(H['tip'] - 0.004, H['tip'] + 0.06, y) * (1 - 0.4 * smooth(H['mid'], H['top'] + 0.01, y))
         crease = 0.01 * np.exp(-(x / 0.018) ** 2) * smooth(H['tip'], H['tip'] + 0.08, y) * smooth(H['top'], H['mid'] - 0.02, y)
         puff = H['puff'] * (1 - a ** 2) ** 0.6 * body - crease
+        # (its slack hanging in deep scallops, one under another)
+        puff = puff - 0.0095 * pipes((y - 0.55 * np.sqrt(x ** 2 + 0.0012) + 0.012 * np.sin(x * 31 + y * 17)) / 0.071 + 0.3, 0.3) * body * smooth(1.0, 0.7, a)
         return J, hw, puff
 
     def hood_fn(p):
@@ -658,7 +686,7 @@ def g_hood():
         d = smax(d, y - (H['top'] + 0.02), 0.008)
         return smax(d, 0.02 - z, 0.01)
 
-    hood = Prim(hood_fn, (-0.16, H['tip'] - 0.01, -0.02), (0.16, H['top'] + 0.04, 0.2))
+    hood = Prim(hood_fn, (-0.19, H['tip'] - 0.01, -0.02), (0.19, H['top'] + 0.04, 0.22))
     owners = [(hood, by_y([(1.62, 'chest'), (1.7, 'neck')]))]
 
     def details(p, n, own):
@@ -667,7 +695,7 @@ def g_hood():
         edge = np.minimum(hw - np.abs(p[:, 0]), (p[:, 1] - H['tip']) * 0.8)
         return np.stack([p[:, 0] / np.maximum(hw, 1e-3), edge, np.ones(len(p)), lining], 1)
 
-    return Garment('hood', MAT['hood'], 0.0028, (-0.17, H['tip'] - 0.02, -0.04), (0.17, H['top'] + 0.05, 0.21), hood, owners, 1800, tau=0.008, details=details)
+    return Garment('hood', MAT['hood'], 0.0028, (-0.2, H['tip'] - 0.02, -0.04), (0.2, H['top'] + 0.05, 0.23), hood, owners, 2400, tau=0.008, details=details, outline=0.75)
 
 
 def g_sash():
@@ -680,7 +708,7 @@ def g_sash():
 
     def band_fn(p):
         q = (p - c) @ Rm
-        rho = np.sqrt((q[:, 0] / 0.145) ** 2 + (q[:, 2] / 0.13) ** 2) * 0.13
+        rho = np.sqrt((q[:, 0] / 0.145) ** 2 + (q[:, 2] / 0.124) ** 2) * 0.13
         d = np.sqrt((rho - 0.13) ** 2 + (q[:, 1] / 1.9) ** 2) - 0.012
         return d
 
@@ -738,7 +766,7 @@ def g_legs():
             out = smin(out, d, 0.03)
         return out
 
-    return Garment('legs', MAT['legs'], 0.0036, (-0.16, 0.08, -0.12), (0.16, 1.1, 0.12), field, owners, 1500, tau=0.012)
+    return Garment('legs', MAT['legs'], 0.0036, (-0.16, 0.08, -0.12), (0.16, 1.1, 0.12), field, owners, 1200, tau=0.012, outline=0.75)
 
 
 def g_boots():
@@ -795,7 +823,7 @@ def g_boots():
         # x: on the cuff, y: on the strap
         return np.stack([own[:, 6] + own[:, 14], own[:, 7] + own[:, 15], np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('boots', MAT['boot'], 0.0032, (-0.16, -0.012, -0.24), (0.16, 0.22, 0.13), field, owners, 2400, tau=0.012, details=details)
+    return Garment('boots', MAT['boot'], 0.0032, (-0.16, -0.012, -0.24), (0.16, 0.22, 0.13), field, owners, 2400, tau=0.012, details=details, outline=0.75)
 
 
 def g_hand(s, L):
@@ -820,7 +848,7 @@ def g_hand(s, L):
     lo, hi = H.box()
     lo = np.minimum(lo, np.minimum(E + 0.12 * dn, W) - 0.05)
     hi = np.maximum(hi, np.maximum(E + 0.12 * dn, W) + 0.05)
-    g = Garment('hand' + L, MAT['hand'], 0.0013, lo, hi, field, owners, 3600, tau=0.0009, outline=0.65)
+    g = Garment('hand' + L, MAT['hand'], 0.0013, lo, hi, field, owners, 2800, tau=0.0009, outline=0.65)
     g.sparse = True
     return g
 

@@ -36,7 +36,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 import build as B  # noqa: E402
-from build import V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, Prim, rot_x, rot_y, Garment, rigid, by_y, by_axis, along  # noqa: E402
+from build import creases, pipes, V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, Prim, rot_x, rot_y, Garment, rigid, by_y, by_axis, along  # noqa: E402
 from elder import torus_axis, union, r5  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'bunny')
@@ -280,7 +280,9 @@ def g_ears():
     lo = np.minimum(_earR.lo, _earL.lo) - 0.01
     hi = np.maximum(_earR.hi, _earL.hi) + 0.01
     lo[1] = min(lo[1], 0.93)
-    return Garment('ears', MAT['ear'], 0.0015, lo, hi, field, owners, 3600, tau=0.008, outline=0.6, details=details)
+    g = Garment('ears', MAT['ear'], 0.0015, lo, hi, field, owners, 2600, tau=0.008, outline=0.6, details=details)
+    g.fur = lambda p, n, own: 0.0045 * (1 - 0.6 * details(p, n, own)[:, 0]) * smooth(1.0, 1.05, p[:, 1])
+    return g
 
 
 # --------------------------------------------------------------------------------
@@ -292,8 +294,8 @@ def g_ears():
 def head_prims():
     cran = ellipsoid(*CRAN)
     face = ellipsoid((0, 0.904, -0.03), (0.104, 0.086, 0.082))
-    cheeks = [ellipsoid((s * 0.078, 0.872, -0.032), (0.064, 0.054, 0.062)) for s, _ in SIDES]
-    muzzle = [ellipsoid((s * 0.021, 0.868, -0.096), (0.03, 0.026, 0.029)) for s, _ in SIDES]
+    cheeks = [ellipsoid((s * 0.08, 0.868, -0.03), (0.066, 0.054, 0.062)) for s, _ in SIDES]
+    muzzle = [ellipsoid((s * 0.02, 0.863, -0.096), (0.029, 0.024, 0.028)) for s, _ in SIDES]
     chin = ellipsoid((0, 0.835, -0.073), (0.034, 0.022, 0.03))
     jaw = ellipsoid((0, 0.85, -0.02), (0.09, 0.05, 0.07))
     return cran, face, cheeks, muzzle, chin, jaw
@@ -310,7 +312,7 @@ def skull(p):
     return smin(d, chin(p), 0.018)
 
 
-NOSE = dict(c=(0, 0.893, -0.121), r=(0.0152, 0.0102, 0.0105))
+NOSE = dict(c=(0, 0.886, -0.12), r=(0.0178, 0.0118, 0.0115))
 
 
 def g_head():
@@ -321,13 +323,14 @@ def g_head():
     rnd = np.random.default_rng(7)
     tufts = []
     for s, _ in SIDES:
-        for k, (y, out, dn) in enumerate([(0.893, 0.02, 0.002), (0.872, 0.025, -0.006), (0.852, 0.022, -0.012), (0.835, 0.015, -0.013)]):
-            th = 1.45 + 0.08 * k
-            a = V(s * 0.128 * math.sin(th) * (1 - 0.05 * k), y, -0.032 - 0.03 * math.cos(th))
+        for k, (y, out, dn) in enumerate([(0.899, 0.026, 0.0), (0.878, 0.036, -0.008), (0.856, 0.036, -0.018), (0.837, 0.027, -0.022), (0.868, 0.034, -0.012), (0.842, 0.03, -0.02)]):
+            # (two ranks of them: along his cheek, and behind it)
+            th = 1.4 + 0.09 * k if k < 4 else 1.95 + 0.12 * (k - 4)
+            a = V(s * 0.13 * math.sin(th) * (1 - 0.05 * (k % 4)), y, -0.03 - 0.05 * math.cos(th))
             o = V(s * math.sin(th), 0, -math.cos(th) * 0.4)
             b = a + o * out * 0.6 + V(0, dn * 0.4 + rnd.uniform(-0.003, 0.003), 0.004)
             c = a + o * out + V(0, dn, 0.008)
-            tufts.append(stroke([a - 0.012 * o, b, c], [0.0125, 0.0085, 0.003]))
+            tufts.append(stroke([a - 0.012 * o, b, c], [0.0145, 0.0095, 0.0018]))
     for x0, dx in [(-0.012, -0.012), (0.006, 0.01), (0.022, 0.024)]:
         a = V(x0, 0.99, -0.085)
         tufts.append(stroke([a + V(0, 0.006, 0.012), a, a + V(dx, -0.026, -0.016)], [0.011, 0.008, 0.0025]))
@@ -352,17 +355,39 @@ def g_head():
     def mats(p, n, own):
         return np.where(own[:, 4] > 0.5, MAT['nose'], MAT['face'])
 
-    return Garment('head', MAT['face'], 0.0016, (-0.19, 0.68, -0.17), (0.19, 1.05, 0.14), field, owners, 4200, tau=0.005, details=details, mats=mats)
+    g = Garment('head', MAT['face'], 0.0016, (-0.2, 0.68, -0.17), (0.2, 1.05, 0.14), field, owners, 4000, tau=0.005, details=details, mats=mats)
+
+    def fur(p, n, own):
+        # short over his face, long out over his cheeks and down behind his
+        # jaw; none round his eyes, on his nose and lips, or under his hat
+        x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+        f = np.full(len(p), 0.0055)
+        f = f + 0.0095 * smooth(0.078, 0.12, x) * smooth(0.93, 0.89, y)
+        f = f + 0.005 * smooth(0.02, 0.07, z) * smooth(0.93, 0.89, y) * smooth(0.8, 0.83, y)
+        f = f * (1 - 0.8 * smooth(-0.085, -0.105, z) * smooth(0.055, 0.03, x))
+        eye = np.sqrt(((x - EYE[0]) / EYE[2]) ** 2 + ((y - EYE[1]) / EYE[3]) ** 2)
+        f = f * np.where(z < -0.03, smooth(1.05, 1.5, eye), 1.0)
+        q = hat_local(p)
+        rho = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2)
+        return f * smooth(0.008, -0.012, q[:, 1] - 0.03 * smooth(0.09, 0.05, rho)) * smooth(0.755, 0.78, y)
+
+    g.fur = fur
+    return g
+
+
+# his eyes: x, y, and half their width and height (drawn by the game: see
+# drawFace for the BUNNY in src/render/shaders.js)
+EYE = (0.0565, 0.929, 0.0285, 0.034)
 
 
 def g_teeth():
     """Two buck teeth under his top lip, a little gap between them."""
-    parts = [round_box((s * 0.0066, 0.8475, -0.1135), (0.0059, 0.0108, 0.0034), 0.0026, rot_x(0.18)) for s, _ in SIDES]
+    parts = [round_box((s * 0.0068, 0.8405, -0.1125), (0.0062, 0.0118, 0.0034), 0.0026, rot_x(0.18)) for s, _ in SIDES]
     U = union(parts)
     return Garment('teeth', MAT['teeth'], 0.0007, U.lo - 0.006, U.hi + 0.006, U, [(q, rigid('head')) for q in parts], 400, tau=0.003, outline=0.5)
 
 
-GLASSES = dict(x=0.056, y=0.943, z=-0.123, R=0.0425, r=0.0036, turn=0.16)
+GLASSES = dict(x=0.0575, y=0.925, z=-0.127, R=0.0515, r=0.0022, turn=0.2)
 
 
 def g_glasses():
@@ -375,10 +400,12 @@ def g_glasses():
         ax = unit(s * G['turn'], 0.05, -1)
         parts.append(torus_axis(c, ax, G['R'], G['r']))
         a = c + V(s * (G['R'] - 0.002), 0.006, 0.004)
-        parts.append(stroke([a, V(s * 0.112, G['y'] + 0.006, -0.09), V(s * 0.124, G['y'] + 0.004, -0.045), V(s * 0.118, G['y'] - 0.004, -0.008)], [0.003, 0.0028, 0.0028, 0.0028]))
-    parts.append(stroke([V(-G['x'] + G['R'] - 0.002, G['y'] + 0.004, G['z'] - 0.002), V(0, G['y'] + 0.011, G['z'] - 0.006), V(G['x'] - G['R'] + 0.002, G['y'] + 0.004, G['z'] - 0.002)], [0.0028, 0.0028, 0.0028]))
+        parts.append(stroke([a, V(s * 0.128, G['y'] + 0.006, -0.085), V(s * 0.134, G['y'] + 0.006, -0.04), V(s * 0.125, G['y'] + 0.004, 0.02)], [0.0022, 0.002, 0.002, 0.002]))
+        # (a hinge at each corner)
+        parts.append(ellipsoid(a + V(s * 0.004, 0, 0.004), (0.0052, 0.0036, 0.0042)))
+    parts.append(stroke([V(-G['x'] + G['R'] - 0.002, G['y'] + 0.004, G['z'] - 0.002), V(0, G['y'] + 0.011, G['z'] - 0.006), V(G['x'] - G['R'] + 0.002, G['y'] + 0.004, G['z'] - 0.002)], [0.0021, 0.0021, 0.0021]))
     U = union(parts)
-    return Garment('glasses', MAT['glasses'], 0.0011, U.lo - 0.008, U.hi + 0.008, U, [(q, rigid('head')) for q in parts], 1300, tau=0.004, outline=0.6)
+    return Garment('glasses', MAT['glasses'], 0.0009, U.lo - 0.008, U.hi + 0.008, U, [(q, rigid('head')) for q in parts], 1200, tau=0.004, outline=0.22)
 
 
 # --------------------------------------------------------------------------------
@@ -386,7 +413,7 @@ def g_glasses():
 # the sides and back
 # --------------------------------------------------------------------------------
 
-HAT = dict(o=V(0, 0.963, 0.03), tilt=0.34, rc=0.118, top=0.13, k=0.042, rho0=0.112, t=0.0042)
+HAT = dict(o=V(0, 0.963, 0.03), tilt=0.3, rc=0.119, top=0.142, rho0=0.112, t=0.0042)
 HAT_R = rot_x(HAT['tilt'])
 
 
@@ -400,28 +427,31 @@ def brim_geom(q):
     rho = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2)
     th = np.arctan2(q[:, 0], -q[:, 2])
     fr = np.maximum(np.cos(th), 0)
-    width = 0.088 - 0.036 * fr ** 2
-    droop = 0.92 - 0.66 * fr ** 1.5
+    width = 0.09 - 0.034 * fr ** 2
+    droop = 1.12 - 0.84 * fr ** 1.5
     x = np.maximum(rho - HAT['rho0'], 0)
-    h = -0.004 - droop * x - 1.1 * x * x + 0.004 * np.sin(3 * th + 0.6) * smooth(0, 0.07, x)
+    h = -0.004 - droop * x - 1.1 * x * x + (0.005 * np.sin(3 * th + 0.6) + 0.0025 * np.sin(7 * th + 2)) * smooth(0, 0.07, x)
     return rho, th, h, HAT['rho0'] + width
 
 
 def crown_fn(q):
+    # a soft dome of six panels drawn up to a button: fuller than a cone,
+    # not so full as a ball, a dent or two in it where the cloth gives
     rho = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2)
     y = q[:, 1]
-    rc = HAT['rc'] - 0.012 * smooth(0.02, HAT['top'], y)
-    k = HAT['k']
-    ym, hh = (HAT['top'] - 0.01) / 2, (HAT['top'] + 0.01) / 2
-    dr = rho - rc + k
-    dy = np.abs(y - ym) - hh + k
-    return np.sqrt(np.maximum(dr, 0) ** 2 + np.maximum(dy, 0) ** 2) + np.minimum(np.maximum(dr, dy), 0) - k
+    rc, top = HAT['rc'], HAT['top']
+    e = np.sqrt((rho / rc) ** 2 + (np.maximum(y, 0) / top) ** 2)
+    d = (e - 1) * np.minimum(rc, top) * np.where(y > 0, 1.0, 1.0)
+    th = np.arctan2(q[:, 0], -q[:, 2])
+    d = d + 0.0022 * np.sin(2 * th + 1.1) * np.sin(y * 34) * smooth(0.02, 0.07, rho)
+    d = smax(d, -0.012 - y, 0.004)
+    return smin(d, np.sqrt(rho ** 2 + ((y - top - 0.001) * 1.6) ** 2) - 0.0085, 0.006)
 
 
 def brim_fn(q):
     rho, th, h, r1 = brim_geom(q)
     # (a thin sheet over that height field, its thickness measured square to it)
-    sheet = np.abs(q[:, 1] - h) / math.sqrt(1.36) - HAT['t']
+    sheet = np.abs(q[:, 1] - h) / np.sqrt(1 + (0.3 + 0.95 * smooth(0.7, -0.2, np.cos(th))) ** 2) - HAT['t']
     return smax(smax(sheet, rho - r1, 0.004), HAT['rho0'] - 0.012 - rho, 0.004)
 
 
@@ -434,7 +464,7 @@ def g_hat():
         c = crown_fn(q)
         # (the crown's panels: shallow seams down from the top)
         th = np.arctan2(q[:, 0], -q[:, 2])
-        c = c + 0.0012 * np.exp(-((np.abs(((th / (2 * math.pi)) * 6 + 0.5) % 1 - 0.5)) / 0.04) ** 2) * smooth(0.01, 0.05, q[:, 1])
+        c = c + 0.0019 * np.exp(-((np.abs(((th / (2 * math.pi)) * 6 + 0.5) % 1 - 0.5)) / 0.04) ** 2) * smooth(0.01, 0.05, q[:, 1]) * smooth(0.015, 0.045, np.hypot(q[:, 0], q[:, 2]))
         return smin(c, brim_fn(q), 0.014)
 
     owners = [(crown, rigid('head')), (brim, along(lambda p: np.sqrt(hat_local(p)[:, 0] ** 2 + hat_local(p)[:, 2] ** 2), [(0.118, 'head'), (0.16, 'brim')]))]
@@ -452,11 +482,11 @@ def g_hat():
 # --------------------------------------------------------------------------------
 
 SHIRT = dict(
-    chest=((0, 0.661, 0.004), (0.097, 0.096, 0.07)),
-    belly=((0, 0.587, -0.008), (0.1, 0.07, 0.078)),
+    chest=((0, 0.661, 0.004), (0.099, 0.096, 0.071)),
+    belly=((0, 0.588, -0.006), (0.108, 0.062, 0.084)),
     yoke=((0, 0.711, 0.004), (0.112, 0.037, 0.063)),
     cap=0.044,
-    sleeve=0.074,  # how far down the arm the short sleeves reach
+    sleeve=0.082,  # how far down the arm the short sleeves reach
 )
 
 
@@ -501,7 +531,7 @@ def shirt_prims():
     chest, belly, yoke = ellipsoid(*S_['chest']), ellipsoid(*S_['belly']), ellipsoid(*S_['yoke'])
     sleeves = []
     for S, E, W, d, out in [arm_frame(s) for s, _ in SIDES]:
-        sleeves.append(dict(S=S, d=d, out=out, cap=ellipsoid(S + 0.012 * d, (S_['cap'], S_['cap'], S_['cap'] * 0.9)), upper=round_cone(S + 0.01 * d, S + S_['sleeve'] * d, 0.043, 0.038)))
+        sleeves.append(dict(S=S, d=d, out=out, cap=ellipsoid(S + 0.012 * d, (S_['cap'], S_['cap'], S_['cap'] * 0.9)), upper=round_cone(S + 0.01 * d, S + (S_['sleeve'] + 0.01) * d, 0.043, 0.052), inside=round_cone(S + 0.05 * d, S + (S_['sleeve'] + 0.03) * d, 0.034, 0.05)))
     return chest, belly, yoke, sleeves
 
 
@@ -525,7 +555,11 @@ def g_shirt():
     def field(p):
         y = p[:, 1]
         t = shirt_body(p, prims)
-        t = t + 0.0018 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 9 + y * 30) * smooth(0.62, 0.55, y)
+        # (tucked in: gathered into the waistband, slack above it, and pulled
+        # into folds from the armpits)
+        a = np.arctan2(p[:, 0], p[:, 2])
+        t = t + 0.0048 * pipes(a * 2.4 + 0.25 * np.sin(a * 3) + y * 1.5) * smooth(0.615, 0.55, y)
+        t = t + 0.0042 * creases(p, (19, 5, 19), 3) * smooth(0.74, 0.68, y)
         t = smax(t, 0.522 - y, 0.006)
         t = smin(t, collar(p), 0.01)
         for f in flaps:
@@ -534,9 +568,10 @@ def g_shirt():
         for sl in sleeves:
             u = (p - sl['S']) @ sl['d']
             s_ = smax(sl['upper'](p), u - SHIRT['sleeve'], 0.004)
-            # a turned-up hem
-            s_ = smin(s_, torus_axis(sl['S'] + (SHIRT['sleeve'] - 0.006) * sl['d'], sl['d'], 0.036, 0.0055)(p), 0.004)
+            s_ = s_ + 0.0045 * creases(p, (15, 24, 15), 5) * smooth(0.0, 0.03, u) * smooth(SHIRT['sleeve'], SHIRT['sleeve'] - 0.02, u)
             t = smin(t, s_, 0.03)
+            # (wide open at the hem, his arm coming out of the dark of it)
+            t = smax(t, -np.where(u > 0.045, sl['inside'](p), 1.0), 0.004)
         return t
 
     torso_w = by_y([(0.56, 'spine'), (0.62, 'spine'), (0.67, 'chest')])
@@ -555,14 +590,21 @@ def g_shirt():
         flap = own[:, 4:6].sum(1) + own[:, 3]
         return np.stack([torso, u, flap, np.zeros(len(p))], 1)
 
-    return Garment('shirt', MAT['shirt'], 0.0022, (-0.25, 0.49, -0.11), (0.25, 0.8, 0.1), field, owners, 2600, tau=0.01, details=details)
+    g = Garment('shirt', MAT['shirt'], 0.0022, (-0.25, 0.49, -0.11), (0.25, 0.8, 0.1), field, owners, 3400, tau=0.01, details=details)
+
+    def loose(p, n, own):
+        d = details(p, n, own)
+        return (1 - d[:, 0]) * 0.75 * smooth(0.02, SHIRT['sleeve'], d[:, 1]) + 0.15 * d[:, 0]
+
+    g.loose = loose
+    return g
 
 
 TROUSERS = dict(
     waist=((0, 0.545, -0.004), (0.108, 0.032, 0.086)),
-    hips=((0, 0.452, 0.01), (0.15, 0.104, 0.12)),
-    ball=(0.1, 0.298, 0.0, 0.1, 0.128, 0.1),  # each leg's balloon: x, y, z, radii
-    cuff=(0.079, 0.113, 0.152, 0.043),  # x, bottom, top, radius
+    hips=((0, 0.455, 0.008), (0.141, 0.1, 0.114)),
+    ball=(0.106, 0.31, 0.0, 0.1, 0.112, 0.106),  # each leg's balloon: x, y, z, radii
+    cuff=(0.079, 0.157, 0.193, 0.044),  # x, bottom, top, radius
     top=0.562,
 )
 
@@ -575,7 +617,7 @@ def trouser_prims():
     cx, c0, c1, cr = T['cuff']
     for s, L in SIDES:
         ball = ellipsoid((s * bx, by, bz), (rx, ry, rz))
-        taper = round_cone((s * 0.094, 0.255, 0.0), (s * cx, c1 + 0.012, 0.002), 0.08, cr - 0.002)
+        taper = round_cone((s * 0.097, 0.27, 0.0), (s * cx, c1 + 0.01, 0.002), 0.085, cr)
         cuff = round_cone((s * cx, c0 + 0.004, 0.002), (s * cx, c1, 0.002), cr, cr)
         legs.append((ball, taper, cuff, s))
     return waist, hips, legs
@@ -591,16 +633,21 @@ def trousers_field(p, prims, ripple=True):
         if ripple:
             # gathered into the cuff: puckers fanning up out of it
             a = np.arctan2(p[:, 0] - s * T['cuff'][0], p[:, 2])
-            d = d + 0.0035 * np.sin(a * 9) * smooth(0.15, 0.17, y) * smooth(0.26, 0.18, y)
-            # soft folds down the balloon
-            d = d + 0.0025 * np.sin(a * 5 + y * 18) * smooth(0.18, 0.26, y) * smooth(0.46, 0.36, y)
+            c1 = T['cuff'][2]
+            d = d + 0.0085 * pipes(a * 1.6 + 0.2 * np.sin(a * 2 + s) + y * 2) * smooth(c1 - 0.004, c1 + 0.012, y) * smooth(c1 + 0.1, c1 + 0.02, y)
+            # and slack folds over the balloon
+            d = d + 0.0085 * creases(p + V(0, 0, 0.3 * s), (12, 3.0, 12), 21) * smooth(c1 + 0.02, c1 + 0.08, y) * smooth(0.5, 0.42, y)
         d = smin(d, cuff(p), 0.012)
         sides.append(d)
     legsd = np.minimum(sides[0], sides[1])
     t = smin(waist(p), hips(p), 0.05)
+    if ripple:
+        # (gathered into the waistband)
+        a = np.arctan2(p[:, 0], p[:, 2])
+        t = t + 0.0052 * pipes(a * 2.2 + 0.22 * np.sin(a * 3 + 1)) * smooth(0.53, 0.518, y) * smooth(0.425, 0.5, y)
     t = smin(t, legsd, 0.05)
     # (the legs part below the seat: a crease up the middle)
-    t = t + 0.004 * np.exp(-(p[:, 0] / 0.006) ** 2) * smooth(0.37, 0.33, y)
+    t = t + 0.006 * np.exp(-(p[:, 0] / 0.007) ** 2) * smooth(0.4, 0.35, y)
     return smax(t, y - T['top'], 0.006)
 
 
@@ -618,7 +665,7 @@ def g_trousers():
     owners = [(waist, by_y([(0.5, 'hips'), (0.55, 'spine')])), (hips, rigid('hips'))]
     for ball, taper, cuff, s in legs:
         L = 'L' if s < 0 else 'R'
-        owners += [(ball, by_y([(0.2, 'shin' + L), (0.27, 'thigh' + L), (0.35, 'thigh' + L), (0.42, 'hips')])), (taper, by_y([(0.19, 'shin' + L), (0.26, 'thigh' + L)])), (cuff, rigid('shin' + L))]
+        owners += [(ball, by_y([(0.21, 'shin' + L), (0.28, 'thigh' + L), (0.35, 'thigh' + L), (0.42, 'hips')])), (taper, by_y([(0.21, 'shin' + L), (0.27, 'thigh' + L)])), (cuff, rigid('shin' + L))]
 
     def details(p, n, own):
         # x: on the waistband, y: on a cuff
@@ -626,7 +673,9 @@ def g_trousers():
         cuff = own[:, 4] + own[:, 7]
         return np.stack([band, cuff, np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('trousers', MAT['trousers'], 0.0026, (-0.24, 0.08, -0.16), (0.24, 0.6, 0.17), field, owners, 3400, tau=0.012, details=details)
+    g = Garment('trousers', MAT['trousers'], 0.0026, (-0.24, 0.1, -0.16), (0.24, 0.6, 0.17), field, owners, 5000, tau=0.012, details=details)
+    g.loose = lambda p, n, own: 0.8 * smooth(0.2, 0.27, p[:, 1]) * smooth(0.5, 0.36, p[:, 1])
+    return g
 
 
 SUSP = dict(x0=0.047, x1=0.063, half=0.0085, lift=0.0036, t=0.0026, bottom=0.546)
@@ -646,7 +695,8 @@ def g_suspenders():
     def strap(p, s):
         x0 = s * (S['x0'] + (S['x1'] - S['x0']) * smooth(0.6, 0.72, p[:, 1]))
         ds = carrier(p, sprims, tprims)
-        d = np.abs(ds - S['lift']) - S['t']
+        # (sunk into the shirt behind, so no gap shows under it over a fold)
+        d = np.maximum(ds - S['lift'] - S['t'], -0.008 - ds)
         d = smax(d, np.abs(p[:, 0] - x0) - S['half'], 0.0015)
         return smax(d, S['bottom'] - p[:, 1], 0.002)
 
@@ -662,7 +712,7 @@ def g_suspenders():
         x0 = np.sign(p[:, 0]) * (S['x0'] + (S['x1'] - S['x0']) * smooth(0.6, 0.72, p[:, 1]))
         return np.stack([(p[:, 0] - x0) / S['half'], np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('suspenders', MAT['susp'], 0.0013, (-0.11, 0.53, -0.12), (0.11, 0.78, 0.12), field, owners, 1400, tau=0.006, details=details)
+    return Garment('suspenders', MAT['susp'], 0.0013, (-0.11, 0.53, -0.12), (0.11, 0.78, 0.12), field, owners, 1200, tau=0.006, outline=0.6, details=details)
 
 
 def surface_point(field, p0, d):
@@ -694,7 +744,7 @@ def g_brass():
     parts.append(ring)
     owners = [(q, by_y([(0.5, 'hips'), (0.55, 'spine')])) for q in parts[:4]] + [(ring, rigid('flap'))]
     U = union(parts)
-    return Garment('brass', MAT['brass'], 0.0009, U.lo - 0.006, U.hi + 0.006, U, owners, 800, tau=0.003, outline=0.6)
+    return Garment('brass', MAT['brass'], 0.0009, U.lo - 0.006, U.hi + 0.006, U, owners, 560, tau=0.003, outline=0.6)
 
 
 # --------------------------------------------------------------------------------
@@ -744,7 +794,7 @@ def g_bag():
         across = xy @ nxy
         al = xy @ dxy
         ds = carrier(p, sprims, tprims)
-        d = np.abs(ds - S['lift']) - S['t']
+        d = np.maximum(ds - S['lift'] - S['t'], -0.006 - ds)
         d = smax(d, np.abs(across) - S['half'], 0.0015)
         return smax(d, np.maximum(-0.02 - al, al - Lb - 0.05), 0.003)
 
@@ -781,7 +831,7 @@ def g_bag():
         q = np.where((kind > 1.5)[:, None], np.stack([xy @ nxy / S['half'], xy @ dxy, np.zeros(len(p))], 1), q)
         return np.concatenate([q, kind[:, None]], 1)
 
-    return Garment('bag', MAT['bag'], 0.0015, (-0.25, 0.37, -0.13), (0.14, 0.8, 0.13), field, owners, 2600, tau=0.004, details=details)
+    return Garment('bag', MAT['bag'], 0.0015, (-0.25, 0.37, -0.13), (0.14, 0.8, 0.13), field, owners, 2200, tau=0.004, details=details)
 
 
 # --------------------------------------------------------------------------------
@@ -797,20 +847,24 @@ def g_fur():
     parts, owners = [], []
     for s, L in SIDES:
         S, E, W, d, out = arm_frame(s)
-        up = round_cone(S + 0.04 * d, E, 0.027, 0.023)
-        fore = round_cone(E, W - 0.006 * d, 0.023, 0.019)
-        shin = round_cone((s * FOOT_X, 0.165, 0.002), (s * FOOT_X, ANKLE_Y + 0.006, 0.006), 0.023, 0.019)
-        parts += [up, fore, shin]
-        owners += [(up, by_axis(S, d, [(0.04, 'arm' + L)])), (fore, by_axis(S, d, [(UPPER_ARM - 0.02, 'arm' + L), (UPPER_ARM + 0.02, 'fore' + L)])), (shin, by_y([(ANKLE_Y + 0.01, 'foot' + L), (ANKLE_Y + 0.04, 'shin' + L)]))]
+        up = round_cone(S + 0.04 * d, E, 0.027, 0.0235)
+        # (a tuft at his elbow)
+        tuft = stroke([E - 0.012 * d, E + V(0, -0.002, 0.018) - 0.004 * d, E + V(s * 0.004, -0.02, 0.036)], [0.021, 0.016, 0.003])
+        fore = round_cone(E, W - 0.006 * d, 0.0235, 0.019)
+        shin = round_cone((s * FOOT_X, 0.2, 0.002), (s * FOOT_X, ANKLE_Y + 0.006, 0.006), 0.025, 0.02)
+        parts += [up, fore, shin, tuft]
+        owners += [(up, by_axis(S, d, [(0.04, 'arm' + L)])), (fore, by_axis(S, d, [(UPPER_ARM - 0.02, 'arm' + L), (UPPER_ARM + 0.02, 'fore' + L)])), (shin, by_y([(ANKLE_Y + 0.01, 'foot' + L), (ANKLE_Y + 0.04, 'shin' + L)])), (tuft, by_axis(S, d, [(UPPER_ARM - 0.02, 'arm' + L), (UPPER_ARM + 0.02, 'fore' + L)]))]
 
     def field(p):
         out = np.full(len(p), 1.0)
-        for k in range(0, len(parts), 3):
-            out = np.minimum(out, smin(parts[k](p), parts[k + 1](p), 0.012))
+        for k in range(0, len(parts), 4):
+            out = np.minimum(out, smin(smin(parts[k](p), parts[k + 1](p), 0.012), parts[k + 3](p), 0.012))
             out = np.minimum(out, parts[k + 2](p))
         return out
 
-    return Garment('fur', MAT['fur'], 0.0019, (-0.28, 0.03, -0.06), (0.28, 0.7, 0.06), field, owners, 1300, tau=0.008)
+    g = Garment('fur', MAT['fur'], 0.0019, (-0.28, 0.02, -0.08), (0.28, 0.74, 0.09), field, owners, 1500, tau=0.008)
+    g.fur = lambda p, n, own: 0.0055 + 0.004 * smooth(0.0, 0.03, p[:, 2]) * (p[:, 1] > 0.3)
+    return g
 
 
 def g_hands():
@@ -836,7 +890,7 @@ def g_hands():
             out = np.minimum(out, d)
         return out
 
-    return Garment('hands', MAT['hand'], 0.0012, (-0.31, 0.32, -0.07), (0.31, 0.52, 0.07), field, owners, 1300, tau=0.005)
+    return Garment('hands', MAT['hand'], 0.0012, (-0.31, 0.32, -0.07), (0.31, 0.52, 0.07), field, owners, 1200, tau=0.005)
 
 
 def g_feet():
@@ -847,8 +901,8 @@ def g_feet():
         bx = s * FOOT_X
         heel = ellipsoid((bx, 0.04, 0.024), (0.036, 0.04, 0.042))
         ankle = ellipsoid((bx, 0.066, 0.006), (0.024, 0.03, 0.026))
-        mid = ellipsoid((bx, 0.032, -0.06), (0.041, 0.032, 0.075))
-        toes = ellipsoid((bx + s * 0.003, 0.026, -0.142), (0.047, 0.026, 0.054))
+        mid = ellipsoid((bx, 0.034, -0.06), (0.042, 0.035, 0.078))
+        toes = ellipsoid((bx + s * 0.004, 0.03, -0.147), (0.051, 0.032, 0.056))
 
         def fn(p, heel=heel, ankle=ankle, mid=mid, toes=toes, bx=bx):
             d = smin(heel(p), mid(p), 0.03)
@@ -856,8 +910,8 @@ def g_feet():
             d = smin(d, ankle(p), 0.02)
             # three toes: grooves between them down the front
             x = p[:, 0] - bx
-            g = np.exp(-((np.abs(x) - 0.0148) / 0.0035) ** 2) * smooth(-0.125, -0.165, p[:, 2])
-            d = d + 0.0042 * g
+            g = np.exp(-((np.abs(x) - 0.0165) / 0.0038) ** 2) * smooth(-0.115, -0.16, p[:, 2])
+            d = d + 0.0062 * g
             # flat underneath
             return smax(d, -p[:, 1], 0.006)
 
@@ -872,12 +926,14 @@ def g_feet():
         # x: the pad underneath (and round the toes), y: across the toes
         pad = smooth(0.012, 0.004, p[:, 1]) + smooth(-0.145, -0.185, p[:, 2]) * smooth(0.035, 0.015, p[:, 1])
         x = p[:, 0] - np.sign(p[:, 0]) * FOOT_X
-        return np.stack([np.clip(pad, 0, 1), x / 0.0148, np.zeros(len(p)), np.zeros(len(p))], 1)
+        return np.stack([np.clip(pad, 0, 1), x / 0.0165, np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('feet', MAT['foot'], 0.0018, (-0.17, -0.01, -0.225), (0.17, 0.12, 0.09), field, owners, 1800, tau=0.01, details=details)
+    g = Garment('feet', MAT['foot'], 0.0018, (-0.17, -0.01, -0.225), (0.17, 0.12, 0.09), field, owners, 1800, tau=0.01, details=details)
+    g.fur = lambda p, n, own: 0.005 * smooth(-0.12, -0.07, p[:, 2]) * smooth(0.015, 0.03, p[:, 1])
+    return g
 
 
-TAIL = dict(c=V(0, 0.45, 0.136), r=0.039, pivot=V(0, 0.45, 0.1))
+TAIL = dict(c=V(0, 0.455, 0.146), r=0.044, pivot=V(0, 0.45, 0.1))
 
 
 def g_tail():
@@ -885,13 +941,15 @@ def g_tail():
     c = TAIL['c']
     rnd = np.random.default_rng(11)
     parts = [ellipsoid(c, (TAIL['r'], TAIL['r'] * 0.95, TAIL['r'] * 0.85))]
-    for k in range(11):
+    for k in range(16):
         a = rnd.uniform(0, 2 * math.pi)
         e = rnd.uniform(-0.9, 1.0)
         dvec = V(math.cos(a) * math.cos(e), math.sin(e), 0.4 + 0.6 * abs(math.sin(a) * math.cos(e)))
         dvec = unit(dvec)
-        r = rnd.uniform(0.014, 0.02)
-        parts.append(stroke([c + dvec * 0.02, c + dvec * (0.041 + rnd.uniform(0, 0.008))], [r, r * 0.35]))
+        # (locks curling over toward the tip of it, up)
+        r = rnd.uniform(0.015, 0.021)
+        e1 = c + dvec * (0.05 + rnd.uniform(0, 0.01))
+        parts.append(stroke([c + dvec * 0.02, e1 - dvec * 0.012, e1 + V(0, 0.008, 0)], [r, r * 0.7, r * 0.12]))
 
     def field(p):
         d = parts[0](p)
@@ -899,7 +957,9 @@ def g_tail():
             d = smin(d, q(p), 0.01)
         return d
 
-    return Garment('tail', MAT['tail'], 0.0012, c - 0.085, c + 0.085, field, [(q, rigid('tail')) for q in parts], 1000, tau=0.006)
+    g = Garment('tail', MAT['tail'], 0.0014, c - 0.095, c + 0.095, field, [(q, rigid('tail')) for q in parts], 1400, tau=0.006)
+    g.fur = lambda p, n, own: np.full(len(p), 0.013)
+    return g
 
 
 # --------------------------------------------------------------------------------
@@ -912,10 +972,10 @@ MAT = dict(face=1, ear=2, shirt=3, trousers=4, susp=5, fur=6, foot=7, hand=8, ba
 # hairSim in src/game/player.js): [bone, unit direction, stiffness Hz,
 # damping, push, limit] - the bunny's own code adds their flops on top
 HAIR_BONES = [
-    ('earR', EAR_R['u'], dict(f=2.2, z=0.16, k=2.6, lim=0.7)),
-    ('earRtip', EAR_R['u'], dict(f=2.8, z=0.12, k=2.2, lim=0.55)),
-    ('earL', EAR_L['u1'], dict(f=2.0, z=0.15, k=2.6, lim=0.7)),
-    ('earLtip', EAR_L['u2'], dict(f=2.3, z=0.1, k=3.2, lim=0.8)),
+    ('earR', EAR_R['u'], dict(f=2.2, z=0.18, k=1.5, lim=0.6)),
+    ('earRtip', EAR_R['u'], dict(f=2.8, z=0.14, k=1.5, lim=0.5)),
+    ('earL', EAR_L['u1'], dict(f=2.0, z=0.17, k=1.5, lim=0.6)),
+    ('earLtip', EAR_L['u2'], dict(f=2.3, z=0.12, k=2.4, lim=0.8)),
     ('brim', V(0, 1, 0), dict(f=3.2, z=0.14, k=0.9, lim=0.18)),
 ]
 

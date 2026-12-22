@@ -35,7 +35,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import build as B  # noqa: E402
 import hands  # noqa: E402
-from build import V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, torus_y, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
+from build import creases, pipes, tilted_torus, V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, torus_y, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'explorer')
 SIDES = [(-1, 'L'), (1, 'R')]
@@ -190,8 +190,10 @@ def skull(p):
 
 def g_head():
     cran, face, cheeks, jaw, chin = head_prims()
-    nose = ellipsoid((0, 1.262, -0.118), (0.0095, 0.012, 0.009))
-    ears = [ellipsoid((s * 0.114, 1.29, 0.014), (0.013, 0.025, 0.019), rot_y(s * 0.35)) for s, _ in SIDES]
+    # (a little turned-up nose)
+    nose = stroke([(0, 1.262, -0.1), (0, 1.247, -0.114), (0, 1.243, -0.1185)], [0.007, 0.0085, 0.0095])
+    ears = [ellipsoid((s * 0.119, 1.266, 0.016), (0.0145, 0.031, 0.022), rot_y(s * 0.5) @ rot_x(-0.12)) for s, _ in SIDES]
+    dish = [ellipsoid((s * 0.13, 1.268, 0.007), (0.009, 0.02, 0.0125), rot_y(s * 0.5) @ rot_x(-0.12)) for s, _ in SIDES]
     neck = round_cone((0, 1.04, 0.012), (0.0, 1.235, 0.006), 0.033, 0.031)
 
     def field(p):
@@ -201,6 +203,8 @@ def g_head():
         d = smin(d, nose(p), 0.016)
         for e in ears:
             d = smin(d, e(p), 0.007)
+        for e in dish:
+            d = smax(d, -e(p), 0.005)
         return smin(d, neck(p), 0.03)
 
     head = rigid('head')
@@ -224,44 +228,62 @@ def on_cran(theta, elev, lift=0.0):
     return p0 + n * lift, n
 
 
-def lock(pts, r0, r1=None, taper=(1.0, 0.9, 0.7, 0.45, 0.18)):
-    """A lock of hair through points, tapering to a point."""
-    k = len(pts)
-    r1 = r0 if r1 is None else r1
-    radii = [r0 * taper[min(i, len(taper) - 1)] if i < k - 1 else r0 * 0.12 for i in range(k)]
-    return stroke([V(*q) for q in pts], radii)
+def comb(s0, s1, end, r0, lift=(0.004, 0.02), taper=(0.6, 1.0, 1.0, 0.62, 0.08), sag=0.0):
+    """A lock of hair combed over the head: from (theta, elevation) s0 on the
+    cranium round to s1, then falling free to the point end. It lies close at
+    its root and lifts away from the head as it goes, swelling and then
+    drawing to a point."""
+    pts = []
+    for k, t in enumerate((0.0, 0.42, 0.8, 1.0)):
+        th, el = s0[0] + (s1[0] - s0[0]) * t, s0[1] + (s1[1] - s0[1]) * t
+        q, n = on_cran(th, el, lift[0] + (lift[1] - lift[0]) * t)
+        pts.append(q)
+    e = V(*end)
+    mid = pts[-1] * 0.45 + e * 0.55 + V(0, -0.004, 0) + sag * unit3(V(e[0], 0, e[2] - CRAN[0][2]))
+    pts = [pts[0], pts[1], pts[3], mid, e]
+    return stroke(pts, [r0 * k for k in taper])
+
+
+def unit3(v):
+    return v / max(np.linalg.norm(v), 1e-9)
+
+
+# her hair is parted a little to her right (theta, elevation)
+PART = (0.3, 1.02)
 
 
 def fringe_locks():
-    """The fringe's locks (a garment of their own: see g_fringe)."""
-    rnd = np.random.default_rng(11)
-    fringe = []
+    """The fringe's locks (a garment of their own: see g_fringe): chunky,
+    swept away either side of the parting across her forehead, each ending in
+    a point about her brows - the outer ones running down past her eyes."""
+    x0, e0 = PART
+    return [
+        # across to her left
+        comb((x0 - 0.05, e0 + 0.0), (0.0, 0.52), (-0.012, 1.343, -0.128), 0.0145),
+        comb((x0 - 0.03, e0 + 0.06), (-0.27, 0.52), (-0.053, 1.331, -0.122), 0.0225),
+        comb((x0 - 0.06, e0 + 0.12), (-0.58, 0.48), (-0.092, 1.302, -0.1), 0.0245),
+        comb((x0 - 0.16, e0 + 0.18), (-0.9, 0.42), (-0.128, 1.262, -0.066), 0.0245),
+        # and to her right
+        comb((x0 + 0.05, e0 + 0.02), (0.5, 0.52), (0.048, 1.334, -0.123), 0.019),
+        comb((x0 + 0.06, e0 + 0.08), (0.78, 0.47), (0.092, 1.298, -0.1), 0.0235),
+        comb((x0 + 0.1, e0 + 0.14), (1.02, 0.4), (0.13, 1.256, -0.062), 0.0235),
+    ]
 
-    # the fringe: fine locks from the crown's front, swept a little to her
-    # left, falling over the forehead to her brows in uneven points with the
-    # forehead showing between them (none further: a point over her eyes
-    # reads, at the game's distance, as a scratch across her face)
-    for th, tip, sweep, r0 in [
-        (-0.64, 1.338, 0.004, 0.013), (-0.42, 1.32, 0.01, 0.014), (-0.2, 1.314, 0.014, 0.012),
-        (0.12, 1.322, 0.008, 0.014), (0.34, 1.33, 0.0, 0.013), (0.58, 1.342, -0.008, 0.012),
-    ]:
-        a, _ = on_cran(th, 1.0, 0.006)
-        b, _ = on_cran(th * 0.95 + sweep * 2, 0.62, 0.013)
-        c, _ = on_cran(th * 0.9 + sweep * 4, 0.36, 0.017)
-        d = V(c[0] * 0.97 + sweep + rnd.uniform(-0.004, 0.004), tip + rnd.uniform(-0.004, 0.004), c[2] - 0.004)
-        fringe.append(lock([a, b, c, d], r0, taper=(1.0, 0.95, 0.75, 0.2)))
-    return fringe
+
+BUN = V(0.006, 1.553, 0.05)
 
 
 def g_hair():
     """The sculpted part of her hair: a close cap over the skull (the long
     hair, simulated in the game, lies on it and grows out from under the
-    bun), a lock on either side framing the face, and the messy bun on the
-    crown with wisps escaping. (The fringe is a garment of its own: g_fringe.)"""
+    bun); over the crown the locks drawn back into the bun; long locks either
+    side framing her face and falling past her jaw; and the bun itself, a
+    messy knot of coils with loose ends springing out of it. (The fringe is a
+    garment of its own: g_fringe.)"""
 
     def cap(p):
         y = p[:, 1]
-        thick = 0.007 + 0.016 * smooth(1.36, 1.49, y)
+        thick = 0.007 + 0.013 * smooth(1.36, 1.49, y)
         return skull(p) - thick
 
     # the hairline: high at the forehead (the fringe covers it), down over the
@@ -273,63 +295,67 @@ def g_hair():
     base = Prim(cap, (-0.15, 1.15, -0.15), (0.15, 1.53, 0.16))
     lockL, lockR, bun, top = [], [], [], []
 
-    # locks framing the face: from the temples down past the cheeks to the
-    # jaw, curving out a little at the ends
+    # locks framing the face: out of the temples, in front of the ears, down
+    # past her cheeks to her collarbones, waving a little, each its own length
     for s, out in [(-1, lockL), (1, lockR)]:
-        for k, (th, tip, r0) in enumerate([(1.0, 1.2, 0.022), (1.18, 1.165, 0.025), (1.36, 1.19, 0.021)]):
-            a, _ = on_cran(s * th, 0.62, 0.008)
-            b, _ = on_cran(s * (th + 0.06), 0.1, 0.02 + 0.003 * k)
-            c = V(b[0] + s * 0.004, 1.25, b[2] - 0.006)
-            d = V(b[0] + s * (0.012 + 0.005 * k), tip, b[2] + 0.004 * k)
-            out.append(lock([a, b, c, d], r0, taper=(1.0, 0.95, 0.8, 0.14)))
+        for th, tip, r0, dx, dz in [(1.02, 1.17, 0.0205, 0.0, -0.004), (1.2, 1.095, 0.0235, 0.012, -0.002), (1.4, 1.135, 0.0225, 0.024, 0.014), (1.62, 1.18, 0.02, 0.026, 0.03)]:
+            tip = tip + (0.02 if s < 0 else 0.0)
+            a, _ = on_cran(s * th * 0.8, 0.9, 0.004)
+            b, _ = on_cran(s * th, 0.42, 0.013)
+            c, _ = on_cran(s * (th + 0.04), 0.0, 0.021)
+            d = V(c[0] + s * (0.002 + dx * 0.3), 1.27, c[2] - 0.004 + dz * 0.4)
+            m = V(c[0] + s * (-0.004 + dx * 0.55), 0.5 * (1.27 + tip), c[2] + dz * 0.7)
+            e = V(c[0] + s * (0.008 + dx), tip, c[2] + dz)
+            out.append(stroke([a, b, c, d, m, e], [r0 * k for k in (0.55, 0.9, 1.0, 1.0, 0.72, 0.07)]))
 
-    # the bun: a knot of twisted locks on the crown, a little back, with
-    # wisps escaping it
-    bc = V(0.0, 1.538, 0.042)
-    knot = ellipsoid(bc, (0.05, 0.042, 0.048))
-    bun.append(knot)
-    for k in range(5):
-        a0 = k * 2 * math.pi / 5 + 0.3
-        pts = []
-        for j in range(5):
-            a = a0 + j * 0.9
-            rr = 0.046 - 0.004 * j
-            pts.append(bc + V(math.cos(a) * rr, -0.02 + 0.014 * j + 0.004 * math.sin(a * 2), math.sin(a) * rr * 0.95))
-        bun.append(stroke(pts, [0.02, 0.021, 0.019, 0.016, 0.009]))
-    # wisps: thin strands springing out of the knot
-    for a, el, ln in [(0.4, 1.1, 0.07), (1.9, 0.8, 0.06), (2.9, 1.25, 0.075), (4.3, 0.7, 0.055), (5.4, 1.0, 0.065)]:
+    # the bun: a ball of coils wound round each other on the crown
+    bc = BUN
+    bun.append(ellipsoid(bc, (0.05, 0.043, 0.048)))
+    for tilt, spin, rr, r in [(0.35, 0.4, 0.045, 0.024), (-0.5, 1.9, 0.043, 0.0225), (1.1, 3.6, 0.039, 0.022), (0.1, 5.0, 0.04, 0.0205)]:
+        Rm = rot_y(spin) @ rot_x(tilt)
+        pts = [bc + Rm @ V(math.cos(a) * rr, 0.011 * math.sin(a * 0.5) + 0.004, math.sin(a) * rr) for a in np.linspace(0, 3.9, 6)]
+        bun.append(stroke(pts, [r * 0.55, r, r, r * 0.95, r * 0.8, r * 0.3]))
+    # its loose ends: short, pointed, springing up out of the knot
+    for a, el, ln, bend in [(0.5, 0.95, 0.075, 0.5), (1.5, 1.2, 0.082, -0.4), (2.6, 0.8, 0.07, 0.5), (4.0, 1.0, 0.066, -0.5), (5.3, 0.7, 0.066, 0.4)]:
         d = V(math.cos(a) * math.cos(el), math.sin(el), math.sin(a) * math.cos(el))
-        p0 = bc + d * 0.03
-        p1 = p0 + d * ln * 0.55 + V(0, 0.01, 0)
-        p2 = p0 + d * ln + V(math.cos(a + 1) * 0.012, 0.004, math.sin(a + 1) * 0.012)
-        bun.append(stroke([p0, p1, p2], [0.008, 0.005, 0.0012]))
-    # the hair drawn up from the nape and the sides into the knot
-    for th in [-2.4, -1.6, -0.9, 0.9, 1.6, 2.4, math.pi]:
-        a, _ = on_cran(th, 0.58, 0.004)
-        b, _ = on_cran(th * 0.6, 1.12, 0.012)
-        top.append(stroke([a, b, bc + V(math.sin(th) * 0.02, -0.025, -math.cos(th) * 0.02)], [0.024, 0.02, 0.014]))
+        sd = V(-math.sin(a), 0, math.cos(a)) * bend
+        p0 = bc + d * 0.024
+        bun.append(stroke([p0, p0 + d * ln * 0.5 + sd * 0.008, p0 + d * ln * 0.85 + sd * 0.028, p0 + d * ln + sd * 0.05], [0.0145, 0.0115, 0.0062, 0.0009]))
+    # the hair drawn back over the crown and up from the sides into the knot
+    foot = bc + V(0, -0.03, 0)
+    for th, el in [(-0.05, 1.12), (0.62, 1.0), (-0.5, 1.0), (1.05, 0.72), (-0.95, 0.72), (1.5, 0.6), (-1.42, 0.6), (1.95, 0.6), (-1.9, 0.62), (2.45, 0.6), (-2.4, 0.58), (3.0, 0.56)]:
+        a, _ = on_cran(th, el, 0.002)
+        b, _ = on_cran(th * 0.92, el + (1.35 - el) * 0.55, 0.009)
+        e = foot + 0.022 * V(math.sin(th), 0, -math.cos(th))
+        top.append(stroke([a, b, e], [0.017, 0.0225, 0.014]))
+    # two flyaways off the crown
+    for q in ([(0.03, 1.495, -0.05), (0.055, 1.522, -0.07), (0.085, 1.528, -0.078)], [(-0.05, 1.49, -0.03), (-0.082, 1.508, -0.036), (-0.112, 1.506, -0.026)]):
+        top.append(stroke([V(*x) for x in q], [0.007, 0.0042, 0.0008]))
 
     def field(p):
         d = smax(base(p), hairline(p) - p[:, 1], 0.012)
         for q in top:
-            d = smin(d, q(p), 0.012)
-        for q in bun:
-            d = smin(d, q(p), 0.008)
-        for q in lockL + lockR:
             d = smin(d, q(p), 0.006)
+        for q in bun:
+            d = smin(d, q(p), 0.004)
+        for q in lockL + lockR:
+            d = smin(d, q(p), 0.004)
         return d
 
     head = rigid('head')
     owners = [(base, head)] + [(q, head) for q in top]
-    owners += [(q, by_y([(1.5, 'head'), (1.515, 'bun')])) for q in bun]
+    owners += [(q, by_y([(1.51, 'head'), (1.53, 'bun')])) for q in bun]
     owners += [(q, by_y([(1.25, 'lockL'), (1.36, 'head')])) for q in lockL]
     owners += [(q, by_y([(1.25, 'lockR'), (1.36, 'head')])) for q in lockR]
+    locks = top + [bun_axis(bun[0])] + bun[1:] + lockL + lockR
+    return Garment('hair', MAT['hair'], 0.0022, (-0.2, 1.05, -0.17), (0.2, 1.68, 0.17), field, owners, 5600, tau=0.005, details=B.hair_details(locks, 1, CRAN[0], 0.118), outline=0.7)
 
-    def details(p, n, own):
-        # x: on a lock or the bun's wisps (strands are drawn along them)
-        return np.stack([1 - own[:, 0], np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('hair', MAT['hair'], 0.0024, (-0.19, 1.07, -0.17), (0.19, 1.65, 0.17), field, owners, 3600, tau=0.008, details=details)
+def bun_axis(ball):
+    """(the ball inside the knot, its strands drawn round it as the coils'
+    are)"""
+    ball.pts, ball.radii = np.array([BUN - V(0.02, 0, 0), BUN + V(0.02, 0, 0)]), [0.04]
+    return ball
 
 
 def g_fringe():
@@ -341,16 +367,11 @@ def g_fringe():
     def field(p):
         d = np.full(len(p), 1.0)
         for q in fringe:
-            d = smin(d, q(p), 0.006)
+            d = smin(d, q(p), 0.004)
         return d
 
     owners = [(q, by_y([(1.31, 'fringe'), (1.42, 'head')])) for q in fringe]
-
-    def details(p, n, own):
-        # x: on a lock (strands are drawn along it)
-        return np.stack([np.ones(len(p)), np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
-
-    return Garment('fringe', MAT['hair'], 0.0017, (-0.12, 1.27, -0.16), (0.12, 1.56, 0.1), field, owners, 2400, tau=0.008, details=details, outline=0.5)
+    return Garment('fringe', MAT['hair'], 0.0017, (-0.17, 1.22, -0.17), (0.17, 1.58, 0.1), field, owners, 2200, tau=0.005, details=B.hair_details(fringe, 0, CRAN[0], 0.118), outline=0.5)
 
 
 # --------------------------------------------------------------------------------
@@ -360,7 +381,7 @@ def g_fringe():
 SWEATER = dict(
     chest=((0, 0.968, 0.008), (0.122, 0.13, 0.084)),
     yoke=((0, 1.038, 0.008), (0.128, 0.052, 0.074)),
-    belly=((0, 0.86, 0.006), (0.128, 0.1, 0.088)),
+    belly=((0, 0.858, 0.006), (0.136, 0.102, 0.094)),
     hem=0.79,
     cap=0.056,
 )
@@ -379,10 +400,10 @@ def sweater_prims():
         sleeves.append(dict(
             S=S, d=d, out=out,
             cap=ellipsoid(S + 0.015 * d - 0.006 * out, (S_['cap'], S_['cap'], S_['cap'] * 0.9)),
-            upper=round_cone(S + 0.01 * d, E, 0.05, 0.047),
-            lower=round_cone(E, B0 - 0.02 * d, 0.047, 0.05),
+            upper=round_cone(S + 0.01 * d, E, 0.051, 0.053),
+            lower=round_cone(E, B0 - 0.02 * d, 0.053, 0.056),
             # the bunched cuff: rolls of knit round the forearm
-            rolls=[torus_axis(B0 - 0.012 * d, d, 0.04, 0.014), torus_axis(B0 + 0.008 * d, d, 0.037, 0.013)],
+            rolls=[torus_axis(B0 - 0.022 * d, unit3(d + 0.12 * out), 0.044, 0.0155), torus_axis(B0 + 0.002 * d, unit3(d - 0.1 * out), 0.041, 0.0145), torus_axis(B0 + 0.02 * d, d, 0.035, 0.0105)],
         ))
     return chest, yoke, belly, sleeves
 
@@ -429,7 +450,8 @@ def g_sweater():
         y = p[:, 1]
         t = sweater_body(p, prims)
         # a loose, slouchy knit: soft ripples where it gathers over the belly
-        t = t + 0.0025 * np.sin(p[:, 0] * 60 + y * 9) * smooth(0.95, 0.83, y)
+        t = t + 0.0052 * creases(p, (15, 6, 15), 3) * smooth(1.03, 0.9, y)
+        t = t + 0.004 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.4 + 0.3 * np.sin(y * 40)) * smooth(0.87, 0.82, y)
         t = smin(t, hemband(p), 0.02)
         t = smax(t, SWEATER['hem'] - y, 0.012)
         t = smin(t, collar(p), 0.014)
@@ -438,9 +460,9 @@ def g_sweater():
             s = smin(sl['upper'](p), sl['lower'](p), 0.02)
             # soft folds where the sleeve is shoved up
             u = (p - sl['S']) @ sl['d']
-            s = s + 0.004 * np.sin(u * 70) * smooth(0.14, 0.24, u)
+            s = s + 0.0085 * creases(p + 0.4 * sl['d'], (13, 21, 13), 13, lean=0.9) * smooth(0.06, 0.16, u)
             for r in sl['rolls']:
-                s = smin(s, r(p), 0.012)
+                s = smin(s, r(p), 0.007)
             t = smin(t, s, 0.045)
         return t
 
@@ -460,24 +482,31 @@ def g_sweater():
         rib = own[:, 3] + own[:, 4]  # the hem band and the collar
         return np.stack([rib, np.zeros(len(p)), torso, u], 1)
 
-    return Garment('sweater', MAT['sweater'], 0.004, (-0.36, 0.75, -0.13), (0.36, 1.13, 0.13), field, owners, 5000, tau=0.014, details=details)
+    g = Garment('sweater', MAT['sweater'], 0.0036, (-0.38, 0.75, -0.14), (0.38, 1.13, 0.14), field, owners, 6000, tau=0.014, details=details, outline=0.75)
+
+    def loose(p, n, own):
+        d = details(p, n, own)
+        return d[:, 2] * 0.55 * smooth(0.9, SWEATER['hem'], p[:, 1]) + (1 - d[:, 2]) * 0.6 * smooth(0.05, 0.2, d[:, 3])
+
+    g.loose = loose
+    return g
 
 
 def g_tee():
     # only the tee's hem shows, under the sweater's
-    hem = Prim(lambda p: smax(smax(ellipsoid((0, 0.8, 0.006), (0.122, 0.06, 0.084)).fn(p), 0.765 - p[:, 1], 0.006), p[:, 1] - 0.83, 0.006),
-               (-0.13, 0.75, -0.1), (0.13, 0.84, 0.1))
+    hem = Prim(lambda p: smax(smax(ellipsoid((0, 0.8, 0.006), (0.132, 0.07, 0.094)).fn(p) + 0.004 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.2), 0.752 + 0.012 * p[:, 0] / 0.13 - p[:, 1], 0.006), p[:, 1] - 0.83, 0.006),
+               (-0.14, 0.73, -0.11), (0.14, 0.84, 0.12))
     owners = [(hem, by_y([(0.78, 'hips'), (0.82, 'spine')]))]
-    return Garment('tee', MAT['tee'], 0.0035, (-0.14, 0.74, -0.11), (0.14, 0.86, 0.11), hem, owners, 700, tau=0.01, outline=0.6)
+    return Garment('tee', MAT['tee'], 0.0035, (-0.15, 0.72, -0.12), (0.15, 0.86, 0.13), hem, owners, 700, tau=0.01, outline=0.6)
 
 
-SHORTS_HEM = 0.622
+SHORTS_HEM = 0.598
 
 
 def g_shorts():
     pelvis = ellipsoid((0, 0.745, 0.008), (0.12, 0.1, 0.092))
-    legs = [round_cone((s * 0.066, 0.7, 0.004), (s * 0.076, SHORTS_HEM, 0.008), 0.07, 0.064) for s, _ in SIDES]
-    holes = [round_cone((s * 0.072, 0.67, 0.006), (s * 0.077, 0.55, 0.008), 0.047, 0.047) for s, _ in SIDES]
+    legs = [round_cone((s * 0.066, 0.7, 0.004), (s * 0.077, SHORTS_HEM - 0.01, 0.008), 0.07, 0.07) for s, _ in SIDES]
+    holes = [round_cone((s * 0.072, 0.67, 0.006), (s * 0.077, 0.53, 0.008), 0.048, 0.056) for s, _ in SIDES]
 
     def inseam(p):
         x, y = p[:, 0], p[:, 1]
@@ -488,13 +517,16 @@ def g_shorts():
         for q in legs:
             d = smin(d, q(p), 0.035)
         d = smax(d, -inseam(p), 0.01)
+        d = d + 0.0052 * creases(p, (17, 7, 17), 23) * smooth(0.8, 0.72, p[:, 1])
         d = smax(d, SHORTS_HEM - p[:, 1], 0.008)
         for q in holes:
             d = smax(d, -q(p), 0.007)
         return d
 
     owners = [(pelvis, rigid('hips'))] + [(q, by_y([(0.64, 'thigh' + L), (0.71, 'hips')])) for q, (s, L) in zip(legs, SIDES)]
-    return Garment('shorts', MAT['shorts'], 0.0032, (-0.17, 0.59, -0.12), (0.17, 0.86, 0.13), field, owners, 2200, tau=0.016)
+    g = Garment('shorts', MAT['shorts'], 0.0032, (-0.17, 0.55, -0.12), (0.17, 0.86, 0.13), field, owners, 2200, tau=0.016, outline=0.7)
+    g.loose = lambda p, n, own: 0.6 * smooth(0.71, SHORTS_HEM, p[:, 1])
+    return g
 
 
 # --------------------------------------------------------------------------------
@@ -519,7 +551,7 @@ def g_legs():
         shin = round_cone((x + s * 0.005, 0.31, 0.009), (x + s * 0.006, 0.13, 0.002), 0.031, 0.023)
         # the slouched sock: a looser tube round the ankle, scrunched in rolls
         sock = round_cone((x + s * 0.006, 0.1, 0.004), (x + s * 0.006, SOCK_TOP - 0.012, 0.006), 0.034, 0.031)
-        rolls = [torus_y((x + s * 0.006, y, 0.005 + 0.001 * k), 0.031 - 0.001 * k, 0.0065) for k, y in enumerate([0.142, 0.168, 0.192])]
+        rolls = [tilted_torus((x + s * 0.006, y, 0.005 + 0.001 * k), 0.031 - 0.001 * k, 0.0098, 1.0, (-0.22, 0.2, -0.12)[k]) for k, y in enumerate([0.15, 0.172, 0.194])]
         prims.append((thigh, knee, calf, shin, sock, rolls))
         owners += [(q, w) for q in (thigh, knee, calf, shin, sock)] + [(r, w) for r in rolls]
 
@@ -534,7 +566,7 @@ def g_legs():
             out = np.minimum(out, d)
         return out
 
-    return Garment('legs', MAT['leg'], 0.0034, (-0.14, 0.06, -0.07), (0.14, 0.76, 0.07), field, owners, 2000, tau=0.012)
+    return Garment('legs', MAT['leg'], 0.0034, (-0.14, 0.06, -0.07), (0.14, 0.76, 0.07), field, owners, 2000, tau=0.012, outline=0.7)
 
 
 def g_shoes():
@@ -555,6 +587,9 @@ def g_shoes():
             d2 = np.where(k < 0, np.sqrt(px ** 2 + py ** 2) - r1, np.where(k > a * h, np.sqrt(px ** 2 + (py - h) ** 2) - r2, a * px + b * py - r1))
             yy = y - 0.026 * smooth(-0.07, -0.18, z) ** 2
             r = 0.013
+            # (waisted along its middle, notched all round its lower edge)
+            d2 = d2 + 0.003 * np.exp(-((yy - 0.03) / 0.006) ** 2)
+            d2 = d2 + 0.006 * np.maximum(np.sin((z + 0.01) * 2 * math.pi / 0.048), 0) ** 0.6 * smooth(0.02, 0.013, yy)
             wx, wy = d2 + r, np.abs(yy - SOLE_H / 2) - SOLE_H / 2 + r
             return np.sqrt(np.maximum(wx, 0) ** 2 + np.maximum(wy, 0) ** 2) + np.minimum(np.maximum(wx, wy), 0) - r
 
@@ -585,7 +620,7 @@ def g_shoes():
             out = np.minimum(out, d)
         return out
 
-    return Garment('shoes', MAT['shoe'], 0.0032, (-0.15, -0.012, -0.21), (0.15, 0.19, 0.13), field, owners, 2600, tau=0.012)
+    return Garment('shoes', MAT['shoe'], 0.0032, (-0.15, -0.012, -0.21), (0.15, 0.19, 0.13), field, owners, 2800, tau=0.012, outline=0.7)
 
 
 def g_hand(s, L):
@@ -639,6 +674,8 @@ def g_pack():
         d = smin(bodyP(p), pocket(p), 0.012)
         d = smin(d, bottle(p), 0.014)
         d = smin(d, lid(p), 0.01)
+        # (soft: the canvas slumps and creases, gathered along the zips)
+        d = d + 0.003 * creases(p, (16, 9, 16), 61)
         return smin(d, handle(p), 0.006)
 
     owners = [(bodyP, rigid('pack')), (pocket, rigid('pack')), (bottle, rigid('pack')), (lid, rigid('packLid')), (handle, rigid('packLid'))]
@@ -651,7 +688,7 @@ def g_pack():
 
     lo = V(*PACK['c']) - V(0.16, 0.16, 0.08)
     hi = V(*PACK['c']) + V(0.13, 0.19, 0.1)
-    return Garment('pack', MAT['pack'], 0.003, lo, hi, field, owners, 2600, tau=0.008, details=details)
+    return Garment('pack', MAT['pack'], 0.003, lo, hi, field, owners, 2600, tau=0.008, details=details, outline=0.7)
 
 
 def strap_path(s):

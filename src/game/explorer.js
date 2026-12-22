@@ -28,35 +28,35 @@ import { Dust } from './dust.js';
 // colours the character shader draws her details with (see CHAR_DETAIL).
 export const COL = {
   1: '#f7cba9', // face (skin)
-  2: '#f0642c', // hair
-  3: '#d6687a', // sweater
+  2: '#f0623a', // hair
+  3: '#cb6470', // sweater
   4: '#f5a57f', // tee
-  5: '#403e49', // shorts
+  5: '#4b4650', // shorts
   6: '#f7cba9', // legs (skin)
   7: '#efe7da', // trainers
   8: '#f7cba9', // hands (skin)
-  9: '#706e72', // backpack
-  10: '#f0642c', // long hair
+  9: '#6f6b6c', // backpack
+  10: '#f0623a', // long hair
   11: '#93b08d', // sketchbook
   12: '#3d3c42', // straps, spiral
   13: '#f4a585', // the band across the chest
-  14: '#c2566a', // ribbing
-  15: '#e88aa0', // socks
-  16: '#8b8a91', // trainers' grey panels
+  14: '#b9535f', // ribbing
+  15: '#da7c88', // socks
+  16: '#75727a', // trainers' grey panels
   17: '#f4eee2', // soles
   18: '#9a958f', // soles' grey stripe
-  19: '#7a7980', // laces
-  20: '#c9461d', // hair, deep
-  21: '#b13e1a', // hair, inside
+  19: '#5c5a62', // laces
+  20: '#c8432a', // hair, deep
+  21: '#a93824', // hair, inside
   22: '#fcf8f3', // eye whites, pages
-  23: '#2aa46c', // irises (green)
+  23: '#23a077', // irises (green)
   24: '#221516', // lashes, brows, pupils
   25: '#b0564c', // mouth
   26: '#f39a8e', // blush
-  27: '#d9c640', // irises (gold ring)
+  27: '#ebc52c', // irises (gold ring)
   28: '#2c2b33', // shorts' seams
   29: '#4b494e', // zips, the pack's inside
-  30: '#ff9d5c', // hair highlight
+  30: '#ff8f63', // hair highlight
   31: '#e9bb8e', // plaster
 };
 

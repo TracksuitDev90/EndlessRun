@@ -80,8 +80,11 @@ export function loadRunner(base, onBytes) {
 }
 
 // Vertex arrays of the sculpted surfaces: positions, unit normals, garment
-// detail coordinates, material ids, skin indices and weights, outline normals
-// (the normal scaled by each garment's ink weight) and triangle indices.
+// detail coordinates, material ids, skin indices and weights, what's baked
+// into each vertex (shade: how shut in it is, how it curves, how long the
+// fur grows on it, how loosely it hangs - see bake_shade in
+// tools/runner/build.py), outline normals (the normal scaled by each
+// garment's ink weight) and triangle indices.
 export function runnerArrays(asset) {
   const { meta, bin } = asset;
   const L = meta.layout;
@@ -103,6 +106,7 @@ export function runnerArrays(asset) {
     material: view(Uint8Array, 'material'),
     skinIndex: view(Uint8Array, 'skinIndex'),
     skinWeight: view(Uint8Array, 'skinWeight'),
+    shade: view(Uint8Array, 'shade'),
     index: meta.indexType === 'u16' ? view(Uint16Array, 'index') : view(Uint32Array, 'index'),
   };
 }

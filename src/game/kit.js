@@ -21,10 +21,53 @@ export function bodyGeometry(asset) {
   geo.setAttribute('onrm', new THREE.BufferAttribute(a.onrm, 3));
   geo.setAttribute('aD', new THREE.BufferAttribute(a.detail, 4));
   geo.setAttribute('aMat', new THREE.BufferAttribute(a.material, 1));
+  geo.setAttribute('aShade', new THREE.BufferAttribute(a.shade, 4, true));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(a.skinIndex, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(a.skinWeight, 4, true));
   geo.setIndex(new THREE.BufferAttribute(a.index, 1));
   return geo;
+}
+
+// The body again, `layers` times over, for the layers of its fur (SHELL in
+// render/shaders.js): each copy carries its layer (aShell, 1/layers .. 1).
+// Only what has fur on it is copied (longer than least, m; how long is baked
+// into aShade.z), so a face, clothes and hands cost nothing here.
+const FUR_MAX = 0.045;
+export function furGeometry(geo, layers, least = 0.0025) {
+  const src = geo.attributes;
+  const idx = geo.index.array;
+  const fur = (v) => src.aShade.getZ(v) * FUR_MAX;
+  const at = new Map();
+  const used = [];
+  const tris = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    if (Math.max(fur(idx[i]), fur(idx[i + 1]), fur(idx[i + 2])) < least) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = idx[i + k];
+      if (!at.has(v)) at.set(v, used.push(v) - 1);
+      tris.push(at.get(v));
+    }
+  }
+  const n = used.length;
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'aD', 'aMat', 'aShade', 'skinIndex', 'skinWeight']) {
+    const a = src[name];
+    const w = a.itemSize;
+    const arr = new a.array.constructor(n * layers * w);
+    for (let v = 0; v < n; v++) for (let c = 0; c < w; c++) arr[v * w + c] = a.array[used[v] * w + c];
+    for (let l = 1; l < layers; l++) arr.copyWithin(l * n * w, 0, n * w);
+    out.setAttribute(name, new THREE.BufferAttribute(arr, w, a.normalized));
+  }
+  const shell = new Float32Array(n * layers);
+  const Index = n * layers < 65536 ? Uint16Array : Uint32Array;
+  const ix = new Index(tris.length * layers);
+  for (let l = 0; l < layers; l++) {
+    shell.fill((l + 1) / layers, l * n, (l + 1) * n);
+    for (let i = 0; i < tris.length; i++) ix[l * tris.length + i] = tris[i] + l * n;
+  }
+  out.setAttribute('aShell', new THREE.BufferAttribute(shell, 1));
+  out.setIndex(new THREE.BufferAttribute(ix, 1));
+  return out;
 }
 
 // Write colliders into the cloth's space. M(bone) gives the bone's skinning

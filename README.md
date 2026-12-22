@@ -1799,14 +1799,13 @@ Append to the URL:
   gallop, legs, tail, ears and mind take about 0.05 ms a frame; nothing she
   does allocates.
 - **One skinned runner and a cape.** The wayfarer is a single skinned mesh
-  and the cape one more, each with its ink hull — four draw calls, ~28k
-  sculpted triangles plus ~9k for the cape. Legs are placed by IK, the body
+  and the cape one more, each with its ink hull — four draw calls, ~34k sculpted triangles plus ~9k for the cape. Legs are placed by IK, the body
   rides on spring follow-through, the cape is a 19×19 cloth simulation whose
   surface the GPU rebuilds from a 19×19 texture of particle positions (the
   only thing uploaded per frame), and the curls and hip pouch are springs;
   animation and simulation together take about half a millisecond on a
   desktop (see [The runners](#the-runners)). The explorer is the same four
-  draw calls (her body, ~36k triangles, and her hair: a 15×12 cloth), costs
+  draw calls (her body, ~39k triangles, and her hair: a 15×12 cloth), costs
   about half as much to simulate, and adds two draw calls for each thing
   flying out of her backpack while it's in the air (at most six). Each
   adds one more for dust while there's any in the air (his boots' puffs, her
@@ -2033,8 +2032,8 @@ are, their card and how to make them live in `characters.js`).
 
 | | Rowan, the wayfarer | Wren, the explorer | Alder, the elder | Bramble, the tumbler | Hazel, the skater | Birch, the samurai |
 |---|---|---|---|---|---|---|
-| Look | puffer, cargo shorts, hiking boots, an orange hooded cape | oversized rose sweater, charcoal shorts, chunky trainers, long vermilion hair, a backpack, her sketchbook | a flowing teal robe open over a sea-green under-robe, its hood down, wide bell sleeves, a brown sash under his pot belly; large orange spectacles, a long hooked nose, big ears, wispy white hair; brown leggings and old cuffed boots; a long twisted walking stick | a short, bipedal brown rabbit, a faded cream muzzle, cheeks and chin, buck teeth, big round dark glasses; big ears pink inside, one upright and one drooping softly over, through a yellow bucket hat; a cream short-sleeved shirt, brown suspenders on brass clips, billowy rust trousers gathered at the ankles; big bare rabbit feet, a fluffy tail; an olive satchel slung across him | an oversized neon-lime tee, baggy black skate shorts piped in white, white crew socks with a little badge, white-and-grey skate shoes on cupsoles; box braids up in a high ponytail through a gold cuff, falling to her shoulder blades, a few left down to frame her face; small gold hoops, thin bracelets; her board — a purple deck, lime chevrons underneath | a near-black training kimono crossed left over right in a deep V, wide sleeves to past the elbow; a reddish-brown obi knotted at the front, its two long ends hanging; loose charcoal hakama, pleated, gathered round his lower shins; his forearms bound in reddish-brown wraps; barefoot on big clawed paws; ivory fur, charcoal stripes, golden eyes under a scowling brow, a cheetah's dark tear lines, a dusty-rose nose, long pale whiskers, round ears; a long thick striped tail; a katana in a black lacquered scabbard through the obi at his left hip |
-| Build | a tall bruiser, ~1.73 m to the top of his hair: long legs, a long torso, his head small for his frame | slight, about five heads tall, ~1.64 m to the top of her bun | the tallest: ~2.0 m and eight heads tall stood up straight — which he never is: bent at the waist, he still tops 1.8 m; rail thin but for his pot belly | the smallest by far: ~1.1 m to the crown of his hat (~1.35 m to the tip of his upright ear), about five heads tall, compact and a little rounded, short legs on big feet | slim and athletic, about six and a half heads tall, ~1.66 m to the crown (her ponytail rises over it), a round young face, stood a board's height (~10 cm) up off the road | the tallest who stands up straight: ~1.9 m to his crown, his round ears nearer 2 m; about seven and a half heads tall, broad through the shoulders, heavy in the forearm and the calf, long in the leg |
+| Look | puffer, cargo shorts, hiking boots, an orange hooded cape | oversized rose sweater, charcoal shorts, chunky trainers, long vermilion hair, a backpack, her sketchbook | a flowing teal robe open over a sea-green under-robe, its hood down, wide bell sleeves, a brown sash; large orange spectacles, an enormously long nose, big ears, long white hair swept back; brown leggings and old cuffed boots; a long twisted walking stick | a short, bipedal brown rabbit, a faded cream muzzle, cheeks and chin, buck teeth, big round dark glasses; big ears pink inside, one upright and one drooping softly over, through a yellow bucket hat; a cream short-sleeved shirt, brown suspenders on brass clips, billowy rust trousers gathered at the ankles; big bare rabbit feet, a fluffy tail; an olive satchel slung across him | an oversized neon-lime tee, baggy black skate shorts piped in white, white crew socks with a little badge, white-and-grey skate shoes on cupsoles; box braids up in a high ponytail through a cuff of her own hair, falling to her shoulder blades, a few left down to frame her face; small gold hoops, thin bracelets; her board — a purple deck, lime chevrons underneath | a near-black training kimono crossed left over right in a deep V, wide sleeves to past the elbow; a reddish-brown obi knotted at the front, its two long ends hanging; loose charcoal hakama, pleated, gathered round his lower shins; his forearms bound in reddish-brown wraps; barefoot on big clawed paws; ivory fur, charcoal stripes, golden eyes under a scowling brow, a cheetah's dark tear lines, a dusty-rose nose, long pale whiskers, round ears; a long thick striped tail; a katana in a black lacquered scabbard through the obi at his left hip |
+| Build | a tall bruiser, ~1.73 m to the top of his hair: long legs, a long torso, his head small for his frame | slight, about five heads tall, ~1.64 m to the top of her bun | the tallest: ~2.0 m and eight heads tall stood up straight — which he never is: bent at the waist, he still tops 1.8 m; rail thin | the smallest by far: ~1.1 m to the crown of his hat (~1.35 m to the tip of his upright ear), about five heads tall, compact and a little rounded, short legs on big feet | slim and athletic, about six and a half heads tall, ~1.66 m to the crown (her ponytail rises over it), a round young face, stood a board's height (~10 cm) up off the road | the tallest who stands up straight: ~1.9 m to his crown, his round ears nearer 2 m; about seven and a half heads tall, broad through the shoulders, heavy in the forearm and the calf, long in the leg |
 | Simulated | the cape (19×19 cloth), a puff of dust off every push-off | her long hair (15×12 cloth), the bun, fringe and side locks on springs, the backpack bouncing, things spilling out of it, dust off her slides | his long, full beard (11×16 cloth), the skirt of his robe (19×11) and of the under-robe under it (15×10); the bell sleeves, his wisps and brows on springs; his stick planted in the road, his arm solved to reach it; dust off its tip, and now and then a poof of sparks off its knob in the colours of his gems | no sheets: his ears on springs (laid back by the headwind, the floppy one bouncing through its droop, twitching), his hat's brim, his tail wagging in quick flicks, his satchel bouncing on his hip and its flap lifting; whiskers; what he floats on (an umbrella, a balloon, a dandelion), dandelion seeds and dust | no sheets: her braids one by one (twelve in the ponytail, four framing her face — each a chain of bones swung by a little rope of particles, each with its own weight, drag, stiffness and flutter, so they part and swing on their own); her tee's hem on four springs, rippling in the wind; her hoops; the board, a body of its own under her feet; dust off her pushes and landings | no sheets: his tail and the obi's two hanging ends on ropes of particles (the tail held in a hunting cat's curve, firm at its root and loose at its tip), his ears on springs and twitching; the sword on a bone of its own, in its scabbard, his hand or anywhere between; dust off his sprint, landings and dashes |
 | Lanes | spring 32/s, a steady lean | spring 40/s — snappier — a side-skip with a hop, arms out, a deeper lean | spring 34/s: he plants his stick on the far side and shoves himself off it, a hop, his free hand flung out | spring 38/s: a quick sideways hop, knees tucked, arms out | spring 30/s: a carve, the board leaning hard into it — out over her toes turning right, back on her heels turning left | spring 46/s, the quickest of all: a flash step — a low, wide lunge across, the leg behind stretched long, the leading arm sweeping through (drawn: a cut) — and up out of it through a recovery step |
 | Jump | a plain arc; a stride leap, arms out like wings | the same apex and airtime, popped quicker and hung at the top; a split leap, a tucked back flip, a corkscrew twist or a front handspring | the plain arc, and two vaults: off the stick planted ahead, his knees tucked up as it sweeps back under him — or now and then a pole vault, up into a wobbly handstand right on top of it and over | the highest of all by far, and a little longer in the air (2.8 m up to the others' 1.6, 0.72 s to their 0.64); a rabbit's bound stretched out flat and twisted side-on, a long float down (just over a second) hanging from something out of his satchel that floats away when he lets it go, or a webster side flip, done side-on — he snaps round to face across the road and flips over head first down it — each to a side picked at random | the same airtime but higher (1.9 m: her board has to clear things too); an ollie, knees tucked right up and the board stuck to her feet, a kickflip or a heelflip, the board turning a whole flip under her as her feet lift out of its way | everyone's apex and airtime, but up it fast, hanging at the top, coming down hard; a whirl about himself (drawn: a full circle of the blade), a tucked front flip (drawn: coming down in an overhead cut), a flying lunge (drawn: the sword up in both hands and down as he lands) or a butterfly twist, laid out flat — each trailing water |
@@ -2283,6 +2282,40 @@ python3 tools/runner/specter.py    # the ghost detective -> assets/specter/
 python3 tools/characters/cards.py  # the title screen's cards (or name some: cards.py bunny)
 ```
 
+### Fur, hair and cloth
+
+What makes fur read as fur and cloth as cloth is mostly **baked**, so that it
+costs the phone almost nothing: the build works out four things at every
+vertex (`bake_shade` in `tools/runner/build.py`, the `aShade` attribute, four
+bytes) and one shader uses them for everyone.
+
+- **How shut in it is.** Under a chin, inside a sleeve, down between two
+  locks of hair: soft shade where light can't get in, sampled from the
+  sculpt's own field.
+- **How it curves.** Valleys (a fold in a jacket, the gap between tufts) are
+  drawn deeper and ridges lighter, so a crease reads as a crease in any light.
+- **How long its fur is.** Bramble, Birch, Sorrel and Iris's mane are grown
+  over with a few **shells** — the furred part of the body drawn again a
+  little further out each time, thinned to strands (`SHELL` in `shaders.js`,
+  `buildFur` in `player.js`), all the layers in one draw call. Only what has
+  fur is copied (`furGeometry` in `kit.js`), so clothes and faces cost nothing.
+- **How loosely it hangs.** 0 at a shoulder seam or a waistband, 1 at a free
+  hem. Each runner carries one swing and one ripple (`clothSim` in
+  `player.js`: three springs, driven by their own starts, landings and
+  strides and by the headwind), and the vertex shader hands it to each vertex
+  by that much (`uSway`): tees, jackets, trouser legs and kimono skirts lag,
+  stream back and settle, with no simulation of their own. The long pieces —
+  capes, robes, Wren's hair, Alder's beard — are still real cloth
+  simulations.
+
+Folds are sculpted, not painted: `creases` (wandering folds) and `pipes`
+(regular ones) in `build.py` push valleys into a garment's field where the
+cloth would bunch. Hair is sculpted lock by lock (`curl`, `lock_coords`), each
+lock carrying coordinates of its own for the shader's strands (`lockHair`):
+dark at the root, a band of light across it, lit at the tip. The mesh is cut
+along the line where two materials meet (`cut_materials`), so a nose, a lapel
+or a buckle ends in a clean edge rather than whichever triangle was nearest.
+
 ### The wayfarer
 
 ![The wayfarer: front, three-quarter, side, back and mid-stride](docs/runner.jpg)
@@ -2412,7 +2445,7 @@ steady.
 
 **Fabric.** The cape is one continuous piece of orange wool — light at the
 collar, deepening toward the hem, with a burnt-orange lining: sewn under a soft
-gathered collar (closed at the throat by a little brass toggle, the hood lying
+gathered collar (closed at the throat by a clasp of two dark beads, the hood lying
 bunched over it at the nape), draped over the shoulders, open round the arms
 and hanging to the upper calf behind. Its rest drape is built at load the way
 it would fall on the body — each column leaving the collar, curving down over
@@ -2462,7 +2495,7 @@ needs a skinned mesh whose bones are named like the ones `build.py` writes.
 
 ### The elder
 
-![Alder from the front in his layered robes; hobbling on his stick, the under-robe pushed on by his knee and the robe billowing behind; seen from behind; hopping, the under-robe draped over his raised knee; from the side, the robe hanging over the under-robe; and squatting into a slide, his robes pooling over his knees](docs/elder.jpg)
+![Alder from the front in his layered robes; hobbling on his stick, the under-robe pushed on by his knee; seen from behind, the robe hanging over the under-robe; from the side, bent over, the robe billowing behind; hopping off his stick; and squatting into a slide, his robes pooling over his knees](docs/elder.jpg)
 
 `tools/runner/elder.py` sculpts him to his reference sheet
 (`tools/characters/elder-sheet.jpg`) with `build.py`'s kit, as `explorer.py`
@@ -2470,22 +2503,20 @@ does her: an incredibly old man, about two metres and eight heads tall stood
 up straight — the tallest of the runners — though he is sculpted upright only
 to be bent: the game folds him at the waist, rounds his upper back over and
 cranes his neck forward, his head tipped back up to see where he's going, so
-that even stooped he tops 1.8 m. He's rail thin but for a round pot belly,
-long in the leg and long in the arm. His face is long and lean — a high domed
-crown, bony cheekbones over hollow cheeks, a heavy brow — with a long hooked
-nose (a hump on the bridge, a heavy tip drooping over his moustache) and big
-ears standing right out from his head, their bowls hollowed out; his short
-wispy white hair grows round the back and sides of a bald crown, combed back
-behind the ears and falling past the skull to his nape in locks whose ends
-wisp out, a couple of flyaways over the ears and a few long strands lifting
-off the top. Bushy white brows spring up and out over large orange
-spectacles — thick rectangular rims with rounded corners, a bridge arched
+that even stooped he tops 1.8 m. He's rail thin, with a little pot belly for one so thin, long in the leg and long in the arm. His face is long and lean — a high domed
+crown, bony cheekbones over hollow cheeks, a heavy brow — with an enormously long nose (out from between his eyes and down to a heavy tip drooping over his moustache) and big
+ears standing right out from his head, their bowls hollowed out; his
+long white hair is swept straight back off a high forehead in thick locks,
+over the crown and down to his collar where their ends flick out, more of it
+swept back over his ears and a few stray hairs curling off the top. Bushy
+white brows, up at their inner ends and drooping past the frames, sit over
+large orange spectacles — thick rectangular rims with rounded corners, a bridge arched
 over his nose, the arms running back over his ears. The shader draws his
-face (small, deep-set, kindly pale blue-grey eyes under heavy drooping lids,
+face (small, deep-set, kindly grey-green eyes under heavy drooping lids,
 the fold of skin over them, bags under them and crow's feet fanning from
-their corners, three long lines across his forehead), weathers his tan (warm
-and uneven, darker in its creases, flushed on the tip of his nose, his
-cheekbones and in the bowls of his ears) and spots his crown. A drooping
+their corners, three long lines across his forehead), weathers
+his pale, papery skin (warm and uneven, darker in its creases, flushed on the
+tip of his nose, his cheekbones and in the bowls of his ears). A drooping
 moustache runs into the beard sculpted over his jaw and up his cheeks to the
 sideburns. His robe is a deep, worn teal — washed like a watercolour in soft
 blotches and streaks — open down the front over a sea-green under-robe (its
@@ -2500,10 +2531,9 @@ it. His card on the title screen is cut from the sheet's front view.
 
 **His beard is simulated** (`cloth.js`, the same solver as the cape and
 Wren's hair): incredibly long — nearly a metre of it, down past his belt —
-and full. What grows on his face is sculpted big and bushy: standing well
-out from the jaw and the chin, up the cheeks to the sideburns, full jowls of
-it either side, its surface broken into tufts, the moustache drooping down
-into it. The rest is a sheet, 11×16, rooted along the underside of his jaw
+and full. What grows on his face is sculpted in two layers of
+locks from the sideburns down the cheeks and off the chin, the moustache
+drooping down into it. The rest is a sheet, 11×16, rooted along the underside of his jaw
 inside the sculpted beard, its rows under the chin leashed to the head and
 the rest free, kept off his chest, belly, arms and legs by their own
 volumes. It swells out wider than his face below the chin into a full spade
@@ -2643,7 +2673,7 @@ his mesh is about 32k triangles.
 
 ### The bunny
 
-![Bramble standing with his hands in his pockets; sprinting; flying flat out over the top of a bound; upside down in his webster side flip, turned side-on to the road, seen from behind; floating down on an umbrella, a balloon and a giant dandelion; and tucked into his dive roll](docs/bunny.jpg)
+![Bramble standing with his hands in his pockets; sprinting; twisting over the top of a bound; upside down in his webster side flip, turned side-on to the road, seen from behind; floating down on an umbrella, a balloon and a giant dandelion; and tucked into his dive roll](docs/bunny.jpg)
 
 `tools/runner/bunny.py` sculpts him to his reference sheet
 (`tools/characters/bunny-sheet.jpg`) with `build.py`'s kit, as the others are:
@@ -2799,7 +2829,7 @@ triangles; his simulation costs a handful of springs.
 
 ### The skater
 
-![Hazel standing on her board with her hands in her pockets; carving side-on, arms out, her ponytail streaming braid by braid; pushing hard off the road; mid-kickflip, the board on its edge under her tucked feet; mid-heelflip, the board upside down; tucked up in an ollie; and crouched right down on the board, a hand on its rail](docs/skater.jpg)
+![Hazel standing on her board with her hands in her pockets; carving side-on, arms out, her ponytail streaming braid by braid; riding low; mid-kickflip, the board on its edge under her tucked feet; mid-heelflip, the board turning over; tucked up in an ollie; and crouched right down on the board, a hand on its rail](docs/skater.jpg)
 
 `tools/runner/skater.py` sculpts her to her reference sheet
 (`tools/characters/skater-sheet.jpg`) with `build.py`'s kit, as the others are:
@@ -2825,7 +2855,7 @@ an arch two-thirds of the way out and falling to a fine tail; rosy-brown
 lips. Her box braids are drawn up from the hairline
 all round into a high ponytail on her crown — the cap of them is sculpted,
 each braid raised over her scalp and plaited (the shader), the parts between
-them showing — through a gold cuff, and twelve braids spring up out of it in a
+them showing — through a cuff of her own hair wound round, and twelve braids spring up out of it in a
 loose round bundle, arc back over her head and fall to her shoulder blades
 (they used to reach below her seat: in motion that much hair swung wider
 than she is and took the eye off her riding); four more are left down, two
@@ -3017,7 +3047,7 @@ poses one.)
 
 ### The samurai
 
-![Birch standing guard, his hand on his scabbard; sprinting; the iai draw, the blade whipping up out of the scabbard in an arc of water; running with it drawn, trailing low behind him; a flash step across the lanes, a whip of water off his hand; the whirl, drawn, a circle of the blade; the flying lunge; the butterfly twist, laid out flat in a ring of water; and the iai crouch, his hand on the hilt](docs/samurai.jpg)
+![Birch standing guard, his hand on his scabbard; sprinting; running with his katana drawn, trailing low behind him; the whirl; the flying lunge; the butterfly twist, laid out flat; and the iai crouch, his hand on the hilt](docs/samurai.jpg)
 
 `tools/runner/samurai.py` sculpts him to his reference sheet
 (`tools/characters/samurai-sheet.jpg`) with `build.py`'s kit, as the others are:
@@ -3026,8 +3056,8 @@ heavily muscled white tiger with a cheetah's long build — about 1.9 m to his
 crown and nearer 2 m to the tips of his ears, seven and a half heads tall,
 broad through the shoulders, thick in the forearm and the calf, long in the
 leg. A broad feline head: a wide, flat brow with heavy ridges overhanging his
-eyes, full cheeks fringed with a ruff of tufts sweeping back and down, a
-broad muzzle on two whisker pads and a strong jaw, a dusty-rose nose in a
+eyes, full cheeks fringed with a big ruff of pointed locks in two ranks
+sweeping back and down, a broad muzzle on two whisker pads and a strong jaw, a dusty-rose nose in a
 rounded triangle, short round ears set wide on top. The shader paints the
 rest: ivory fur in short strokes, and the stripes — charcoal brown bands that
 waver and fork, each its own width, pointed where they run out, reaching
@@ -3045,8 +3075,7 @@ never lets up — dark rims all round them running out at the inner corners
 into a cheetah's tear lines down beside his muzzle; white above his eyes and
 over his muzzle and chin; rows of whisker spots; the mouth set hard, its
 corners turned down. Long pale whiskers sweep out from his pads (ribbons on
-his head, as the bunny's are). The backs of his ears are dark round a white
-spot, the insides pale.
+his head, as the bunny's are). The backs of his ears are dark, the insides pale.
 
 He wears traditional training clothes, not armour. A loose, near-black
 kimono-style top crossed left over right in a deep V over his chest — the V's
@@ -3184,10 +3213,11 @@ and a detective second, and he reads as both at a glance down the road: a
 boy's head a size up on him under a crooked tweed deerstalker, the checked
 brown capelet and greatcoat, and below the coat no legs at all - only a long
 glowing tail of him. A handsome, angular face - high cheekbones, a long
-straight nose, a firm jaw and a square chin - a small curled mustache, and
+pointed nose, a long chin, big ears - a curled mustache, and
 the shader draws the rest: almond eyes whose irises glow, brightening to a
-pinpoint at their centres; arched brows; and a lopsided smile with a bent
-briar pipe at the corner of it. Dark wavy hair falls out from under the hat
+pinpoint at their centres; thick
+arched brows; and a lopsided grin, teeth showing, with a bent briar pipe at the
+corner of it. Dark curls burst out from under the hat all round
 (it rides on a bone of its own, so it can lift off his head and settle back).
 A checked capelet hangs from a turned-down collar over his shoulders; under it
 an Inverness greatcoat, sleeveless and cut generous and light, flaring from a
@@ -3280,7 +3310,7 @@ his tail's tip and the hair at his nape - a strand drawn out of him for a
 moment, then let go to drift, curl and fade (none mid-flourish, where they'd
 only scribble circles).
 
-His mesh is about 57k triangles; the low-gravity thruster's vapour comes off
+His mesh is about 55k triangles; the low-gravity thruster's vapour comes off
 his hands as everyone's does. To work on him, `SPECTER_CACHE=<dir>
 python3 tools/runner/specter.py` keeps each garment's mesh and uses it
 again (`REBUILD=hair,hat` meshes those afresh); `?runner=specter` in the
@@ -3339,7 +3369,7 @@ dark rim: amber round a big dark pupil (a fox's slit, opened wide), with a
 big catch-light up toward the ear and a little one below, and the dark tear
 line running down the side of her muzzle from the inner corner; she blinks,
 and when she's pleased she squeezes them shut in happy arcs. Over all of it grows a short pile of fur
-(`SHELL`): her surface again four times over, each layer lifted off it by a
+(`SHELL`): her surface again a few times over, each layer lifted off it by a
 share of how long the fur grows there (longest in the ruffs and the brush,
 short on the face and stockings, none round the eyes and nose), thinned to
 strands toward the tips and combed back by the air streaming past her, so her
@@ -3529,9 +3559,11 @@ her antlers cream, golden toward the burr and ridged along. Her frills and
 plume run teal (or blue) at the root through purple to magenta tips, each
 vane with a pale shaft and barbs sweeping out along it, its edges frayed
 into the barbs (cut away in the shader, outline and all). Her face is smooth
-teal, lighter on the muzzle: big round eyes — an orange iris round a big dark
-pupil, two catch-lights, a heavy dark rim and lashes flicking out behind —
-under a dark brow; two nostrils; a smile up into her cheek. She blinks, and
+sky blue, deeper over the crown and the end of her nose, paler on her cheeks:
+big almond eyes, their back corners lifted — an amber iris round a tall dark
+pupil, two catch-lights, a heavy dark rim running out in lashes behind —
+with cream over the front of each and in a stripe under it sweeping back
+across her cheek; two nostrils; a smile up into her cheek. She blinks, and
 squeezes her eyes shut in happy arcs. Her mane is deep indigo streaked with
 violet, catching teal at its tips, with a short pile of fur grown over it
 (`SHELL`, as on the fox). She keeps her colour through Hell's drain.

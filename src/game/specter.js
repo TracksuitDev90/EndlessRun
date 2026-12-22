@@ -56,8 +56,8 @@ import { Ecto, TAIL_N } from './ecto.js';
 // Palette slots: 1-12 are the garment ids baked into the mesh, the rest are
 // colours the character shader draws his details with.
 export const COL = {
-  1: '#a6f3e2', // his flesh (a ghost's aquamarine)
-  2: '#3b2820', // hair, mustache (dark brown)
+  1: '#97d9cb', // his flesh (a ghost's aquamarine)
+  2: '#3c2a26', // hair, mustache (dark brown)
   3: '#efe2c6', // shirt (cream linen)
   4: '#d39a34', // waistcoat (ochre)
   5: '#a0582f', // capelet (brown check)
@@ -72,20 +72,20 @@ export const COL = {
   14: '#c48a52', // (light check)
   15: '#c9663a', // the check's rust overcheck
   16: '#cdb995', // shirt, deep
-  17: '#3f9f98', // flesh, deep
-  18: '#effffb', // flesh, light
+  17: '#3f8f8c', // flesh, deep
+  18: '#defff7', // flesh, light
   19: '#6ff8de', // his glow
-  20: '#a46a1c', // waistcoat, deep
+  20: '#a3661d', // waistcoat, deep
   21: '#fbe39a', // brass, light
   22: '#f4fffc', // eye whites
-  23: '#2fd6c4', // irises (a ghost's: glowing)
+  23: '#3fb5ab', // irises (a ghost's: glowing)
   24: '#1c1714', // ink
   25: '#2c5f5a', // mouth
   26: '#2b1d17', // brows
   27: '#a96d3e', // briar, light
   28: '#d8fff7', // the flame's hot edge
   29: '#1f6f6a', // his edge (deep teal)
-  30: '#6e4b39', // hair, light
+  30: '#83604e', // hair, light
   31: '#ff8a32', // the ember in the pipe
 };
 
@@ -127,8 +127,10 @@ function tailRadius(s) {
   // full through his hips, swelling a touch just under the coat, then
   // tapering away to a fine point
   const body = s < 0.1 ? 1 : Math.pow(1 - (s - 0.1) / 0.9, 1.25);
+  // (drawn in at his hips, clear of the coat and the shirt's tails over it)
+  const hips = 0.66 + 0.34 * smooth(0.03, 0.24, s);
   const swell = 1 + 0.08 * Math.exp(-(((s - 0.2) / 0.1) ** 2));
-  return TAIL_R * body * swell + 0.004 * (1 - s);
+  return TAIL_R * body * swell * hips + 0.004 * (1 - s);
 }
 
 // how many echoes of him a dash leaves behind, and how long each lasts (s)

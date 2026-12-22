@@ -46,7 +46,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import build as B  # noqa: E402
 import hands  # noqa: E402
-from build import V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, torus_y, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
+from build import creases, pipes, V, smin, smax, smooth, clamp, ellipsoid, round_cone, stroke, round_box, torus_y, Prim, rot_x, rot_y, rot_z, Garment, rigid, by_y, by_axis, along  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'skater')
 SIDES = [(-1, 'L'), (1, 'R')]
@@ -76,7 +76,7 @@ ANKLE_Y = KNEE_Y - SHIN
 # the head (cranium centre, radii); the cap of braids lies over it - round,
 # a little wider than it's tall, as her sheet draws it
 CRAN = ((0, 1.552, 0.022), (0.08, 0.094, 0.097))
-CAP = 0.009  # the cap of braids' depth over the skull
+CAP = 0.012  # the cap of braids' depth over the skull
 # where the ponytail is gathered (on the crown, toward the back), and the way
 # the braids leave it
 TIE = V(0.0, 1.664, 0.068)
@@ -165,7 +165,8 @@ TAIL_SLOTS = [
 ]
 TAIL_JOINTS = [0.0, 0.045, 0.1, 0.18, 0.27, 0.37, 0.47]
 FRONT_JOINTS = [0.0, 0.07, 0.15, 0.23]
-BRAID_R = 0.0066
+BRAID_R = 0.0083
+PLAIT = 0.0125  # how far along a braid each strand of the plait crosses (m)
 
 
 def tail_path(k):
@@ -194,7 +195,9 @@ def tail_path(k):
 def front_path(s, k):
     """The rest centreline of face-framing braid k on side s."""
     if k == 0:
-        pts = [(0.071, 1.556, -0.044), (0.083, 1.49, -0.052), (0.089, 1.415, -0.05), (0.095, 1.34, -0.07), (0.103, 1.272, -0.096)]
+        # (out of the parting at the top of her forehead, falling past the
+        # outer end of her brow)
+        pts = [(0.03, 1.606, -0.068), (0.064, 1.585, -0.081), (0.0845, 1.52, -0.07), (0.088, 1.44, -0.066), (0.091, 1.352, -0.082), (0.1, 1.255, -0.104)]
         seed = 0.31 if s < 0 else 0.57
     else:
         pts = [(0.078, 1.54, -0.022), (0.091, 1.47, -0.028), (0.099, 1.395, -0.03), (0.113, 1.315, -0.05), (0.127, 1.25, -0.078)]
@@ -392,7 +395,7 @@ def g_head():
 
     # (a thinner ink line round the face than the rest of her: it's the
     # part of her you look at, and a fine line keeps it delicate)
-    return Garment('head', MAT['face'], 0.0013, (-0.105, 1.2, -0.125), (0.105, 1.67, 0.13), field, owners, 6400, details=details, outline=0.6)
+    return Garment('head', MAT['face'], 0.0013, (-0.105, 1.2, -0.125), (0.105, 1.67, 0.13), field, owners, 5000, details=details, outline=0.55)
 
 
 def on_cran(theta, elev, lift=0.0):
@@ -418,20 +421,34 @@ def scalp_paths():
     """The braids on her scalp: from the hairline all round, drawn up over
     the skull into the cuff (as box braids are, gathered up)."""
     paths = []
-    for k in range(26):
-        th = -math.pi + (k + 0.5) * 2 * math.pi / 26
+    n = 18
+    for k in range(n):
+        th = -math.pi + (k + 0.5) * 2 * math.pi / n
         # (low at the nape, high at the forehead: where the hairline is)
         tha = abs(th)
         el0 = float(np.interp(tha, [0, 0.8, 1.2, 1.6, 2.2, math.pi], [0.12, 0.0, -0.18, -0.12, -0.75, -1.05]))
         pts = []
         for j, u in enumerate(np.linspace(0, 1, 6)):
             el = el0 + (1.32 - el0) * u
-            q, n = on_cran(th, el, CAP * 0.55)
+            q, _ = on_cran(th, el, CAP * 0.45)
             pts.append(q)
         # into the cuff
         pts[-1] = TIE + 0.012 * unit(pts[-2] - TIE)
         paths.append(pts)
     return paths
+
+
+def tilted_wrap(c, axis, R, r):
+    """A ring round an axis (radius R, tube r), filled in through its middle."""
+    c, a = V(*c), unit(axis)
+
+    def fn(p):
+        q = p - c
+        h = q @ a
+        rho = np.sqrt(np.maximum((q * q).sum(-1) - h * h, 0))
+        return np.sqrt(np.maximum(rho - R, 0) ** 2 + h * h) - r
+
+    return Prim(fn, c - (R + r), c + (R + r))
 
 
 def g_hair():
@@ -440,19 +457,20 @@ def g_hair():
     the cuff that gathers them into the ponytail."""
 
     def cap(p):
-        return skull(p) - CAP * 0.5
+        return skull(p) - CAP * 0.3
 
     base = Prim(cap, (-0.11, 1.38, -0.12), (0.11, 1.68, 0.14))
-    lines = [stroke(pts, [0.0058] * len(pts)) for pts in scalp_paths()]
-    # the cuff round the ponytail's root: a short band round the bundle
-    cuff = round_cone(TIE - TIE_DIR * 0.008, TIE + TIE_DIR * 0.024, 0.021, 0.019)
-    knot = ellipsoid(TIE - TIE_DIR * 0.004, (0.026, 0.022, 0.026))
+    lines = [stroke(pts, [0.0068, 0.0092, 0.0098, 0.0098, 0.0092, 0.008]) for pts in scalp_paths()]
+    # the cuff round the ponytail's root: a braid of her own hair wound round
+    # the bundle
+    cuff = tilted_wrap(TIE + TIE_DIR * 0.012, TIE_DIR, 0.025, 0.0105)
+    knot = ellipsoid(TIE - TIE_DIR * 0.004, (0.028, 0.024, 0.028))
 
     def field(p):
         hl = hairline(p) - p[:, 1]
         d = smax(base(p), hl, 0.006)
         for q in lines:
-            d = smin(d, smax(q(p), hl - 0.003, 0.004), 0.003)
+            d = smin(d, smax(q(p), hl - 0.004, 0.004), 0.0022)
         d = smin(d, knot(p), 0.014)
         return smin(d, cuff(p), 0.006)
 
@@ -466,7 +484,7 @@ def g_hair():
         dist = np.linalg.norm(p - TIE, axis=1)
         return np.stack([onb, dist, own[:, 2], np.zeros(len(p))], 1)
 
-    return Garment('hair', MAT['hair'], 0.002, (-0.112, 1.37, -0.115), (0.112, 1.72, 0.15), field, owners, 3800, tau=0.004, details=details)
+    return Garment('hair', MAT['hair'], 0.002, (-0.118, 1.365, -0.12), (0.118, 1.725, 0.155), field, owners, 4200, tau=0.003, details=details, outline=0.7)
 
 
 # --------------------------------------------------------------------------------
@@ -535,12 +553,14 @@ def frames(c):
     return T, N, Bn
 
 
-def tube(c, s, radius, sides, ring):
+def tube(c, s, radius, sides, ring, plait=0.0):
     """A tube round centreline c (arc lengths s), a ring every `ring` m, its
     radius radius(s) - closed in a rounded tip at the end. Returns vertices,
     normals, faces, and for each vertex its arc length and angle round."""
     L = s[-1]
     n = max(2, int(round(L / ring)) + 1)
+    # (plaited: it swells to one side and then the other, ring by ring, where
+    # each strand comes over the last)
     ss = np.linspace(0, L, n)
     cc = np.stack([np.interp(ss, s, c[:, k]) for k in range(3)], 1)
     T, N, Bn = frames(cc)
@@ -550,7 +570,7 @@ def tube(c, s, radius, sides, ring):
         for j in range(sides):
             a = 2 * math.pi * j / sides + (math.pi / sides) * (i % 2)
             d = math.cos(a) * N[i] + math.sin(a) * Bn[i]
-            verts.append(cc[i] + r * d)
+            verts.append(cc[i] + r * d * (1 + plait * math.cos(a) * (1 if i % 2 else -1)))
             norms.append(d)
             S.append(ss[i])
             A.append(a)
@@ -622,7 +642,7 @@ def g_braids():
         r0 = BRAID_R * (1.0 + 0.1 * (seed - 0.5)) * (0.92 if b['group'] == 'front' else 1.0)
         # (the same thickness all down, a little finer at the very ends)
         rad = lambda x, L=L, r0=r0: r0 * (1 - 0.35 * smooth(L - 0.04, L, x))
-        v, n, f, S, A = tube(b['c'], b['s'], rad, 6, 0.024 if b['group'] == 'tail' else 0.018)
+        v, n, f, S, A = tube(b['c'], b['s'], rad, 6, PLAIT, plait=0.26)
         bones = [braid_bones(b, k) for k in range(len(b['joints']))]
         W = chain_weights(S, b['joints'], bones)
         # (at the root it's held by the head)
@@ -707,12 +727,12 @@ def g_gold():
 TEE = dict(
     chest=((0, 1.162, 0.012), (0.131, 0.128, 0.085)),
     yoke=((0, 1.254, 0.01), (0.138, 0.048, 0.07)),
-    belly=((0, 0.95, 0.014), (0.138, 0.19, 0.09)),
+    belly=((0, 0.93, 0.012), (0.15, 0.21, 0.1)),
     # (a little over her hips, as her sheet has it: oversized, not a dress)
-    hem=0.77,
-    drop=0.028,  # the shoulder seams drop this far down the arm
-    sleeve=(0.051, 0.048),  # the sleeve's radius at the shoulder, at its end
-    end=0.205,  # how far down the arm the sleeve reaches (just over the elbow)
+    hem=0.752,
+    drop=0.034,  # the shoulder seams drop this far down the arm
+    sleeve=(0.053, 0.071),  # the sleeve's radius at the shoulder, at its end
+    end=0.222,  # how far down the arm the sleeve reaches (just over the elbow)
 )
 
 
@@ -729,14 +749,20 @@ def tee_prims():
         b = S + T['end'] * d + 0.008 * out
         sleeves.append(dict(S=S, d=d, out=out, tube=round_cone(a, b, T['sleeve'][0], T['sleeve'][1]),
                             # the opening at its end, so it reads as a sleeve round the arm
-                            hole=round_cone(b - 0.03 * d, b + 0.06 * d, T['sleeve'][1] - 0.012, T['sleeve'][1] - 0.012), end=b))
+                            hole=round_cone(b - 0.03 * d, b + 0.06 * d, T['sleeve'][1] - 0.0135, T['sleeve'][1] - 0.006), end=b))
     return chest, yoke, belly, sleeves
 
 
 def tee_hem(p):
     # (the hem sits a touch lower at the back, and rises over the hips)
     x, z = p[:, 0], p[:, 2]
-    return TEE['hem'] - 0.018 * np.clip(z / 0.11, -1, 1) + 0.012 * smooth(0.09, 0.16, np.abs(x))
+    return TEE['hem'] - 0.018 * np.clip(z / 0.11, -1, 1) + 0.04 * smooth(0.07, 0.17, np.abs(x))
+
+
+def tee_skirt(p):
+    """The tee below her waist: it hangs clear of her shorts all round."""
+    r = 0.142 + 0.034 * smooth(1.02, 0.78, p[:, 1])
+    return np.sqrt(p[:, 0] ** 2 + ((p[:, 2] - 0.017) / 0.8) ** 2) - r
 
 
 def g_tee():
@@ -750,6 +776,7 @@ def g_tee():
     def body(p):
         t = smin(belly(p), chest(p), 0.09)
         t = smin(t, yoke(p), 0.06)
+        t = smin(t, smax(tee_skirt(p), p[:, 1] - 1.0, 0.06), 0.05)
         return smin(t, neckline(p), 0.04)
 
     def field(p):
@@ -760,18 +787,26 @@ def g_tee():
         # dragging down from each armpit, a few wrinkles where it gathers
         # over the hips
         az = np.arctan2(p[:, 0], -p[:, 2])
-        t = t + 0.0048 * np.sin(az * 7 + 0.7 * np.sin(y * 11)) * smooth(1.1, 0.82, y)
+        t = t + 0.0075 * creases(p, (11, 5.5, 11), 7, 0.46) * smooth(1.2, 1.05, y)
+        t = t + 0.0055 * pipes(az * 2.0 + 0.5 * np.sin(y * 13)) * smooth(0.95, 0.78, y)
         pit = np.exp(-(((np.abs(p[:, 0]) - 0.11) / 0.022) ** 2)) * smooth(1.2, 1.1, y) * smooth(0.86, 1.0, y)
         t = t - 0.004 * pit
-        t = t + 0.002 * np.sin(y * 70 + az * 3) * smooth(0.9, 0.75, y) * smooth(0.06, 0.14, np.abs(p[:, 0]))
-        t = smax(t, tee_hem(p) - y, 0.016)
+        # (hollow just inside its hem, so it reads as cloth hanging over her
+        # shorts; solid above, where no-one can see in - two thin walls would
+        # show through each other in its folds)
+        t = smax(t, -smax(t + 0.014, y - tee_hem(p) - 0.03, 0.006), 0.004)
+        t = smax(t, tee_hem(p) - y, 0.005)
         t = smin(t, collar(p), 0.012)
         t = smax(t, -neckhole(p), 0.008)
         for sl in sleeves:
             s = sl['tube'](p)
             u = (p - sl['S']) @ sl['d']
-            s = s + 0.0028 * np.sin(u * 55 + p[:, 2] * 40) * smooth(0.06, 0.16, u)
-            s = smax(s, -sl['hole'](p), 0.006)
+            cloth = s + 0.0065 * creases(p, (13, 8, 13), 19, 0.46) * smooth(0.05, 0.11, u) * smooth(TEE['end'] - 0.004, TEE['end'] - 0.05, u)
+            # (cut off square at its hem, the cloth thin there)
+            # (hollowed to follow its folds, so the cloth is never thinner
+            # than it can be drawn)
+            s = smax(cloth, u - TEE['end'], 0.005)
+            s = smax(s, -np.maximum(np.maximum(sl['hole'](p), cloth + 0.0125), TEE['end'] - 0.02 - u), 0.003)
             # (joined without a puff: the shoulder line runs on down the
             # sleeve, an oversized tee's dropped seam, not a balloon)
             t = smin(t, s, 0.03)
@@ -814,23 +849,23 @@ def g_tee():
         loose = (1 - sleeve) * smooth(1.1, 0.76, p[:, 1]) + sleeve * smooth(0.08, 0.2, u)
         return np.stack([loose, sleeve, own[:, 3], u], 1)
 
-    return Garment('tee', MAT['tee'], 0.0032, (-0.36, 0.66, -0.15), (0.36, 1.36, 0.16), field, owners, 5600, tau=0.016, details=details)
+    return Garment('tee', MAT['tee'], 0.0032, (-0.38, 0.66, -0.16), (0.38, 1.36, 0.17), field, owners, 6200, tau=0.016, details=details, outline=0.7)
 
 
 # --------------------------------------------------------------------------------
 # shorts
 # --------------------------------------------------------------------------------
 
-SHORTS_HEM = 0.6
+SHORTS_HEM = 0.588
 
 
 def g_shorts():
     """Baggy black skate shorts, a long loose leg to just over the knee,
     wide at the hem; piping down the outside of each leg (the shader)."""
-    pelvis = ellipsoid((0, 0.85, 0.012), (0.138, 0.125, 0.102))
-    seat = ellipsoid((0, 0.8, 0.04), (0.13, 0.095, 0.085))
-    legs = [round_cone((s * 0.07, 0.8, 0.008), (s * 0.088, SHORTS_HEM + 0.01, 0.012), 0.08, 0.078) for s, _ in SIDES]
-    holes = [round_cone((s * 0.084, 0.7, 0.012), (s * 0.088, 0.52, 0.012), 0.06, 0.06) for s, _ in SIDES]
+    pelvis = ellipsoid((0, 0.85, 0.012), (0.132, 0.125, 0.096))
+    seat = ellipsoid((0, 0.8, 0.036), (0.127, 0.095, 0.079))
+    legs = [round_cone((s * 0.069, 0.8, 0.01), (s * 0.093, SHORTS_HEM - 0.01, 0.012), 0.078, 0.092) for s, _ in SIDES]
+    holes = [round_cone((s * 0.084, 0.7, 0.012), (s * 0.093, 0.52, 0.012), 0.062, 0.084) for s, _ in SIDES]
 
     def inseam(p):
         x, y = p[:, 0], p[:, 1]
@@ -846,16 +881,18 @@ def g_shorts():
             d = smin(d, q(p), 0.05)
         # loose: folds hanging down the legs
         az = np.arctan2(p[:, 2], np.abs(p[:, 0]) - 0.09)
-        d = d + 0.0035 * np.sin(az * 5 + p[:, 1] * 22) * smooth(0.8, 0.66, p[:, 1])
+        d = d + (0.007 * creases(p, (13, 5, 13), 29, 0.46) + 0.003 * pipes(az * 1.4)) * smooth(0.84, 0.72, p[:, 1])
         d = smax(d, -inseam(p), 0.012)
         d = smax(d, hem(p) - p[:, 1], 0.008)
         for q in holes:
             d = smax(d, -q(p), 0.008)
-        return smax(d, p[:, 1] - 0.97, 0.01)
+        # (its waist is up under the tee: cut low, clear of the cloth as she
+        # bends)
+        return smax(d, p[:, 1] - 0.89, 0.01)
 
     owners = [(pelvis, rigid('hips')), (seat, rigid('hips'))]
     owners += [(q, by_y([(0.76, 'thigh' + L), (0.9, 'hips')])) for q, (s, L) in zip(legs, SIDES)]
-    return Garment('shorts', MAT['shorts'], 0.0032, (-0.21, 0.57, -0.14), (0.21, 0.99, 0.17), field, owners, 3000, tau=0.016)
+    return Garment('shorts', MAT['shorts'], 0.0032, (-0.22, 0.55, -0.14), (0.22, 0.99, 0.17), field, owners, 2800, tau=0.016, outline=0.7)
 
 
 # --------------------------------------------------------------------------------
@@ -879,7 +916,7 @@ def g_legs():
     for s, L in SIDES:
         x = s * HIP_JOINT[0]
         w = by_y([(0.14, 'foot' + L), (0.19, 'shin' + L), (kn - 0.04, 'shin' + L), (kn + 0.03, 'thigh' + L)])
-        thigh = round_cone((x, 0.84, 0.006), (x + s * 0.004, kn + 0.02, 0.0), 0.054, 0.039)
+        thigh = round_cone((x, 0.785, 0.01), (x + s * 0.004, kn + 0.02, 0.0), 0.05, 0.039)
         knee = ellipsoid((x + s * 0.004, kn + 0.004, -0.019), (0.027, 0.03, 0.017))
         calf = round_cone((x + s * 0.004, kn - 0.01, 0.006), (x + s * 0.006, 0.3, 0.015), 0.038, 0.04)
         shin = round_cone((x + s * 0.006, 0.3, 0.011), (x + s * 0.007, 0.15, 0.004), 0.039, 0.028)
@@ -904,7 +941,7 @@ def g_legs():
         cuff = own[:, 5] + own[:, 11]
         return np.stack([cuff, np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('legs', MAT['leg'], 0.003, (-0.17, 0.08, -0.08), (0.17, 0.92, 0.08), field, owners, 2800, tau=0.012, details=details)
+    return Garment('legs', MAT['leg'], 0.003, (-0.17, 0.08, -0.08), (0.17, 0.92, 0.08), field, owners, 2400, tau=0.012, details=details, outline=0.7)
 
 
 def g_shoes():
@@ -962,7 +999,7 @@ def g_shoes():
             out = np.minimum(out, d)
         return out
 
-    return Garment('shoes', MAT['shoe'], 0.0025, (-0.15, -0.012, -0.22), (0.15, 0.19, 0.095), field, owners, 3300, tau=0.01)
+    return Garment('shoes', MAT['shoe'], 0.0025, (-0.15, -0.012, -0.22), (0.15, 0.19, 0.095), field, owners, 2800, tau=0.01, outline=0.7)
 
 
 def g_arm(s, L):
@@ -987,7 +1024,7 @@ def g_arm(s, L):
     lo, hi = H.box()
     lo = np.minimum(lo, np.minimum(S + 0.11 * dn, W) - 0.05)
     hi = np.maximum(hi, np.maximum(S + 0.11 * dn, W) + 0.05)
-    g = Garment('arm' + L, MAT['hand'], 0.0012, lo, hi, field, owners, 4800, tau=0.0009, details=details, outline=0.8)
+    g = Garment('arm' + L, MAT['hand'], 0.0012, lo, hi, field, owners, 3900, tau=0.0009, details=details, outline=0.65)
     g.sparse = True
     return g
 

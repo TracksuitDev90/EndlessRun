@@ -206,8 +206,9 @@ def rewrite(html):
 def main():
     check = '--check' in sys.argv
     html = read('index.html')
-    new, modules = rewrite(html)
+    # (the copies first: index.html carries each one's version)
     stale = gz_copies(check)
+    new, modules = rewrite(html)
     if check:
         bad = []
         if new != html:

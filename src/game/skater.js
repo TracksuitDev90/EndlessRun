@@ -45,36 +45,36 @@ import { Dust } from './dust.js';
 // Palette slots: 1-13 are the garment ids baked into the mesh, the rest are
 // colours the character shader draws her details with.
 export const COL = {
-  1: '#8a5334', // face (warm deep brown)
+  1: '#96593f', // face (warm deep brown)
   2: '#21140e', // the cap of braids
-  3: '#c6ef3a', // tee (neon lime)
-  4: '#1e1e23', // shorts
-  5: '#8a5334', // legs
+  3: '#c4e648', // tee (neon lime)
+  4: '#2c2b31', // shorts
+  5: '#96593f', // legs
   6: '#f3f1ec', // socks
   7: '#f2f0ea', // shoes
-  8: '#8a5334', // arms, hands
+  8: '#96593f', // arms, hands
   9: '#e2ab40', // gold
   10: '#2a2a2f', // deck (grip)
   11: '#b5b9c1', // trucks
   12: '#f3e8cf', // wheels
   13: '#1d120c', // braids
   14: '#4b2d1c', // braids, the warmer ones
-  15: '#5b311f', // skin, deep
-  16: '#a5704b', // skin, light
+  15: '#633526', // skin, deep
+  16: '#b57a58', // skin, light
   17: '#6f3529', // lips (rosy brown)
   18: '#a35a49', // lips, light
-  19: '#8fbf1c', // tee, deep
-  20: '#e7ff86', // tee, light
+  19: '#88ae26', // tee, deep
+  20: '#def77a', // tee, light
   21: '#f6f6f2', // piping
   22: '#f6eee4', // eye whites
   23: '#4a2612', // irises (warm brown)
   24: '#140b07', // ink
   25: '#2f63c4', // sock stripe (blue)
   26: '#d4483b', // sock stripe (red)
-  27: '#c9c8c4', // shoe panels (light grey)
+  27: '#b9b4b2', // shoe panels (light grey)
   28: '#b6b1a7', // the sole's tread
   29: '#e3c18e', // maple (the deck's edge)
-  30: '#5a3a28', // braid highlight
+  30: '#6b4634', // braid highlight
   31: '#7b4fd0', // the deck's graphic (purple)
 };
 
