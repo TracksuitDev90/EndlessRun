@@ -4389,7 +4389,8 @@ index.html, css/style.css     page shell, overlay UI
 sw.js                         the service worker: versioned files kept on the device
 src/config.js                 every gameplay / feel / camera tunable
 src/main.js                   boot, render loop, adaptive resolution, input wiring
-src/core/                     input (swipes + keys), ambient audio, seeded RNG, frame
+src/core/                     input (swipes + keys), audio (audio.js: the effects and
+                              the mix; music.js: the soundtrack), seeded RNG, frame
                               pacing, adaptive resolution, the service worker's
                               registration (offline.js), the ?perf diagnostic
                               (perfmon.js)
@@ -4531,6 +4532,7 @@ tools/input/check.js          the swipe and ability-button cases, played
 tools/input/framerate.js      the same run at 30/60/120/144 fps and with frames
                               dropped: the jump's height and airtime, a dodge,
                               a slide and where a collision lands must match
+tools/music/render.js         the soundtrack written to a .wav, whole or by the part
 tools/characters/             the reference sheets and the cut-out of the
                               title screen's cards -> assets/characters/;
                               faces.js renders the companions' portraits
@@ -4764,8 +4766,29 @@ too dark (or pale) to glow in their own colour, `light` gives the halo, the
 light on the road and the motes they leave a colour of their own; and `icon:
 'pearl'` swaps the counter's little gem for a pearl while you're in the world.
 
+## Music
+
+The soundtrack (`src/core/music.js`) is an original synth-funk tune, played live
+with Web Audio - there are no sound files. It's about three and a half minutes
+round: a buzzing mono-synth bass, electro-disco drums and gated claps, electric
+piano on yacht-rock chords, a talking synth and a whistle trading lines in the
+verse, and a hook that's in by the fifth bar and comes back every half minute, with
+a whistle falling out of the sky like a bomb before each chorus. It's all in B minor / D
+major, the key of the gems' tings and the doorway's chimes, so whatever you pick
+up lands in tune.
+
+On the title screen and the crash card it's heard muffled, as if through a wall,
+and opens up as you run; it doesn't start over with each run but carries on from
+where it was. The faster you go, the brighter the bass and the more the shaker
+and bells come up.
+
+The tune is written out in the file as text, a bar to a line (`"D5':3 D5':3
+E5:2 ~F#5:4 E5':2 D5':2"`), with the arrangement (`SONG`) and each part's level
+(`MIX`) under it; how loud it is against the effects is `MUSIC` and `EFFECTS` in
+`src/core/audio.js`. `tools/music/render.js` writes it to a .wav, all of it or a
+part or a few bars at a time, to listen to without playing.
+
 ## Not in yet (on purpose)
 
 Keys, power-ups (the companions will fetch those too), more runners, more
-companions and most sound effects are left for the next pass; the ambient soundtrack (and the gems' chimes) is generated live
-with Web Audio.
+companions and most sound effects are left for the next pass.
