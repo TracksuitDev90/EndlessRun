@@ -869,7 +869,14 @@ def g_jacket():
         # a shell of cloth: hollow inside (his tee and waterproofs are in
         # there), open at the front, at the hem, at the cuffs and round
         # his neck
-        d = smax(o, -(o + T), 0.002)
+        hollow = o + T
+        # (the sleeves only as far up as can be seen into: any further and
+        # the inside comes out through the outside as the elbow bends)
+        for sl in sleeves:
+            u = (p - sl['S']) @ sl['d']
+            solid = np.minimum(np.minimum(CUFF_U - 0.02 - u, u - 0.1), np.minimum(0.02 - sl['tube'](p), torso(p) + 0.004))
+            hollow = np.maximum(hollow, solid)
+        d = smax(o, -hollow, 0.002)
         d = smax(d, -open_gap(p), 0.004)
         d = smax(d, J['hem'] - p[:, 1], 0.004)
         for sl in sleeves:
@@ -1128,9 +1135,11 @@ def g_hands():
             for q in ps[3:]:
                 d = smin(d, q(p), 0.006)
             out = np.minimum(out, d)
+        # (closed: the rod in it goes in at one side and comes out at the
+        # other, and an empty fist has no hole through it)
         for s, _ in SIDES:
             A, up = grip_frame(s)
-            out = smax(out, -round_cone(A - 0.08 * up, A + 0.08 * up, 0.0135, 0.0135)(p), 0.003)
+            out = smin(out, round_cone(A - 0.025 * up, A + 0.022 * up, 0.018, 0.018)(p), 0.003)
         return out
 
     def details(p, n, own):

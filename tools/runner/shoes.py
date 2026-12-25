@@ -159,6 +159,10 @@ class Shoe:
     parts         fn(shoe, u, y, z, part) -> part: the pattern's own panels
     carve         fn(shoe, u, y, z) -> m: what its own folds and seams take
                   off the upper
+    edge_at       fn(shoe, u, y, z) -> m: how far past the edge of the nearest
+                  panel a point on the upper is (its detail's w, for the shader
+                  to draw a line along it; without it, and on the sole, w is
+                  how far across the shoe)
     bend          z where the toes bend, and how gradually
     shin          y between which it goes from the foot to the shin (boots)
     """
@@ -391,13 +395,17 @@ def make_shoes(S, mat, h=0.0022, target=4000, outline=0.6, name='shoes'):
         s = np.where(p[:, 0] < 0, -1.0, 1.0)
         return shoe.field((p[:, 0] - s * x) * s, p[:, 1], p[:, 2])
 
+    across = S.get('edge_at') or (lambda k, u, y, z: u * 10)
+
     def details(p, n, own):
         s = np.where(p[:, 0] < 0, -1.0, 1.0)
         u, y, z = (p[:, 0] - s * x) * s, p[:, 1], p[:, 2]
         g, t = shoe.ground(z), shoe.sole_top(z)
         # x: which piece (PART); y: how far up the sole; z, w: its own place
         # along the last (0 the toe .. 1 the heel) and across it
-        return np.stack([shoe.part(u, y, z).astype(float), np.clip((y - g) / np.maximum(t - g, 0.004), 0, 1.5), (z - shoe.last.toe) / shoe.last.L, u * 10], 1)
+        k = shoe.part(u, y, z)
+        w = np.where((k == PART['sole']) | (k == PART['welt']), u * 10, across(shoe, u, y, z))
+        return np.stack([k.astype(float), np.clip((y - g) / np.maximum(t - g, 0.004), 0, 1.5), (z - shoe.last.toe) / shoe.last.L, w], 1)
 
     g = Garment(name, mat, h, (-x - half, -0.008, z0), (x + half, top, z1), field, owners, target, tau=S.get('tau', 0.012), details=details, outline=outline)
     g.parts = 0

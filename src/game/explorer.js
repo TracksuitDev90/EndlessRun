@@ -130,7 +130,7 @@ function hairBind(rig, colliders) {
 // swinging lightly, the one with the sketchbook held closer.
 const GAIT = {
   cadence: [1.68, 0.058],
-  stride: { reach: 0.55, hipY: 0.662, bob: 0.02, trackX: 0.05, swingX: 0.07, toeOut: 0.03, heelLift: 0.82, ballZ: -0.03 },
+  stride: { reach: 0.55, hipY: 0.662, bob: 0.03, trackX: 0.05, swingX: 0.07, toeOut: 0.03, heelLift: 0.82, ballZ: -0.03 },
   swing: [
     [0.16, 0.34, 0.31, 0.03, 0.04],
     [0.4, 0.17, 0.47, 0.0, 0.09],
@@ -141,13 +141,14 @@ const GAIT = {
     swing: [0.14, 0.46, 0.54, 0.34, -0.1, -0.42, -0.5, -0.3],
     abd: [0.3, 0.26, 0.25, 0.28, 0.31, 0.34, 0.35, 0.33],
     elbow: [1.25, 1.55, 1.7, 1.5, 1.15, 0.95, 0.9, 1.05],
-    amp: [0.8, 0.2],
+    amp: [0.88, 0.22],
+    wing: 0.17,
   },
-  lean: [0.22, 0.12],
-  hipYaw: 0.16,
-  hipRoll: 0.055,
-  spTwist: 0.14,
-  chTwist: 0.1,
+  lean: [0.2, 0.12],
+  hipYaw: 0.2,
+  hipRoll: 0.085,
+  spTwist: 0.17,
+  chTwist: 0.17,
 };
 
 // How she handles: a quicker spring between the lanes and a deeper lean into
@@ -796,7 +797,7 @@ export class Explorer extends Player {
   // Running, the sketchbook arm swings less and stays bent.
   poseRun(r, f, sp) {
     super.poseRun(r, f, sp);
-    r[C.shRx] = 0.45 * r[C.shRx] + 0.12;
+    r[C.shRx] = 0.62 * r[C.shRx] + 0.08;
     r[C.elR] = 0.6 * r[C.elR] + 0.55;
     r[C.shRz] += 0.04;
     r[C.wrR] = -0.1;

@@ -102,13 +102,15 @@ export const GAIT = {
     abd: [0.44, 0.38, 0.37, 0.41, 0.45, 0.49, 0.5, 0.48], // held out clear of the puffer
     elbow: [1.35, 1.65, 1.78, 1.6, 1.25, 1.0, 0.95, 1.1],
     amp: [0.88, 0.22], // swing amplitude: at the start pace + extra at full tilt
+    wing: 0.1, // rad, how far the elbow wings out behind and the hand comes in in front
   },
   // the body over the legs: [base, per unit of pace] lean of the spine
   lean: [0.17, 0.12],
   hipYaw: 0.2,
-  hipRoll: 0.07,
-  spTwist: 0.17,
-  chTwist: 0.13,
+  hipRoll: 0.085,
+  spTwist: 0.18,
+  chTwist: 0.17,
+  sway: 0.026, // m, the hips carried across over each planted foot
 };
 
 // Which hand shape is which for a character (see Player.handShapes and
@@ -1533,26 +1535,33 @@ export class Player {
     // onto each planted foot
     const bob = 0.4 * (0.5 - 0.5 * Math.cos(2 * f)) + 0.6 * Math.pow(Math.abs(Math.sin(f)), 0.8);
     r[C.hipY] = G.stride.hipY + G.stride.bob * (0.9 + 0.2 * sp) * bob;
-    r[C.hipX] = 0.02 * Math.sin(f - 1.4);
+    r[C.hipX] = G.sway * Math.sin(f - 1.4);
     r[C.hipYaw] = -G.hipYaw * Math.sin(f - 0.5);
     r[C.hipRoll] = G.hipRoll * Math.cos(f + 0.3);
     r[C.hipPitch] = 0.06;
     r[C.spLean] = G.lean[0] + G.lean[1] * sp + 0.035 * Math.cos(2 * f - 1.0);
+    // the hips lead and the rest follows up the body, each part a beat after
+    // the one below it: the waist, the chest wound the other way to the hips,
+    // the shoulders tipping opposite to them, and the head last, all but
+    // level, nodding a little as each step lands
     r[C.spTwist] = G.spTwist * s;
-    r[C.spSide] = -0.6 * r[C.hipRoll];
-    r[C.chLean] = 0.05;
-    r[C.chTwist] = G.chTwist * s;
-    r[C.chSide] = -0.2 * r[C.hipRoll];
-    r[C.hdPitch] = r[C.hipPitch] + r[C.spLean] + r[C.chLean] - 0.22;
-    r[C.hdYaw] = -0.7 * (r[C.hipYaw] + r[C.spTwist] + r[C.chTwist]);
-    r[C.hdRoll] = -0.6 * (r[C.hipRoll] + r[C.spSide]);
+    r[C.spSide] = -0.9 * G.hipRoll * Math.cos(f + 0.12);
+    r[C.chLean] = 0.05 + 0.02 * Math.cos(2 * f - 1.7);
+    r[C.chTwist] = G.chTwist * Math.sin(f - 0.22);
+    r[C.chSide] = -0.75 * G.hipRoll * Math.cos(f - 0.1);
+    r[C.hdPitch] = r[C.hipPitch] + G.lean[0] + G.lean[1] * sp + r[C.chLean] - 0.22 + 0.03 * Math.cos(2 * f - 2.6);
+    r[C.hdYaw] = -0.72 * (r[C.hipYaw] + r[C.spTwist] + r[C.chTwist]);
+    r[C.hdRoll] = 0.6 * G.hipRoll * Math.cos(f - 0.55);
     for (let side = 0; side < 2; side++) {
       const ch = ARM_CH[side];
       const sh = ch[0], sy = ch[1], sz = ch[2], el = ch[3], cl = ch[4], wr = ch[5], wz = ch[6];
       const q = f + side * Math.PI + Math.PI; // arm follows the opposite leg
       r[sh] = cyc(G.arm.swing, q) * armAmp + 0.06;
-      r[sz] = cyc(G.arm.abd, q) + 0.04;
-      r[sy] = 0.1 * Math.sin(q);
+      // (forward, the hand comes in across the body; behind, the elbow
+      // wings out and up)
+      const sw = Math.sin(q);
+      r[sz] = cyc(G.arm.abd, q) + 0.04 - G.arm.wing * (sw + 0.15);
+      r[sy] = (0.1 + G.arm.wing) * sw;
       r[el] = cyc(G.arm.elbow, q - 0.25);
       r[cl] = 0;
       r[wr] = 0.18;
@@ -1560,10 +1569,10 @@ export class Player {
     }
     // the shoulders roll with the arms, forward with each forward swing and
     // back with the back swing, lifting a touch as the arm drives through
-    r[C.clLy] = 0.22 * (r[C.shLx] - 0.06);
-    r[C.clRy] = 0.22 * (r[C.shRx] - 0.06);
-    r[C.clL] = 0.035 * Math.max(0, r[C.shLx]);
-    r[C.clR] = 0.035 * Math.max(0, r[C.shRx]);
+    r[C.clLy] = 0.26 * (r[C.shLx] - 0.06);
+    r[C.clRy] = 0.26 * (r[C.shRx] - 0.06);
+    r[C.clL] = 0.08 * Math.abs(r[C.shLx]);
+    r[C.clR] = 0.08 * Math.abs(r[C.shRx]);
     r[C.bodyPitch] = 0;
     r[C.bodyZ] = 0;
     r[C.bodyRoll] = 0;

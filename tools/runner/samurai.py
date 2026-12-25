@@ -388,31 +388,43 @@ def g_head():
     nose_top = ellipsoid(NOSE['c'], NOSE['r'], rot_x(-0.3))
     nose_low = ellipsoid(V(*NOSE['c']) + V(0, -0.0085, 0.002), (0.011, 0.009, 0.0105), rot_x(-0.3))
     nose = Prim(lambda p: smin(nose_top.fn(p), nose_low.fn(p), 0.006), nose_top.lo - 0.02, nose_top.hi + 0.02)
-    # the ruff: tufts of fur standing out from his cheeks and jaw, sweeping
-    # back and down; a few short ones up on his crown (seeded: the same every
-    # build)
-    rnd = np.random.default_rng(23)
+    # the ruff: flat, pointed locks of fur lying over one another like
+    # feathers, sweeping back and down from his cheeks and round behind his
+    # neck, their points breaking the outline cleanly; a few short ones up on
+    # his crown
     tufts = []
+
+    def tuft(th, y, L, r0, out, down, r_at=0.098):
+        # th round his head (0 the front), out how far it stands off him and
+        # down how far it falls, shares of its length
+        o = V(math.sin(th), 0, -math.cos(th))
+        t = V(math.cos(th), 0, math.sin(th)) * (1 if th > 0 else -1)
+        way = unit(*(o * out + t * (1 - out) * 0.75 + V(0, -down, 0)))
+        a = V(0, y, 0.014) + o * r_at
+        ps = [a - 0.024 * o + V(0, 0.006, 0), a, a + way * L * 0.5 + o * 0.006, a + way * L * 0.82, a + way * L + V(0, 0.004, 0)]
+        p_, r_ = B.curve(ps, 12, [r0 * 0.8, r0, r0 * 0.84, r0 * 0.4, 0.0024])
+        tufts.append(B.ribbon(p_, r_, [unit(*(o + V(0, 0.35, 0)))] * len(p_), 0.52))
+
     for s, _ in SIDES:
-        # (big, sharp locks of it, in two ranks: the first springs from his
-        # cheekbone, the one behind it from below his ear round to his nape)
-        for k, (y, z, out, dn, r0) in enumerate([(1.806, -0.022, 0.036, 0.002, 0.0165), (1.785, -0.016, 0.058, -0.008, 0.021), (1.757, -0.01, 0.074, -0.022, 0.0235), (1.728, -0.004, 0.066, -0.034, 0.022), (1.703, 0.0, 0.044, -0.04, 0.0185)]):
-            a = V(s * (0.116 - 0.006 * abs(k - 2)), y, z)
-            o = unit(s * 1.0, 0, 0.34 + 0.08 * k)
-            b = a + o * out * 0.5 + V(0, dn * 0.3 + rnd.uniform(-0.003, 0.003), 0.002)
-            c = a + o * out + V(0, dn, 0.012)
-            tufts.append(stroke([a - 0.02 * o, a, b, c], [r0 * 0.9, r0, r0 * 0.68, 0.0012]))
-        for k, (th, y, out, dn, r0) in enumerate([(1.85, 1.79, 0.03, -0.022, 0.02), (2.0, 1.752, 0.044, -0.034, 0.0225), (2.45, 1.732, 0.036, -0.044, 0.0225), (2.2, 1.704, 0.04, -0.042, 0.021), (2.75, 1.692, 0.032, -0.044, 0.021)]):
-            o = V(s * math.sin(th), 0, -math.cos(th))
-            a = V(0, y, 0.016) + o * (0.1 if k < 2 else 0.092)
-            tufts.append(stroke([a - 0.02 * o, a, a + o * out * 0.55 + V(0, dn * 0.42, 0), a + o * out + V(0, dn, 0.004)], [r0 * 0.9, r0, r0 * 0.66, 0.0012]))
+        # (the first rank springs from his cheekbone, the next from behind his
+        # ear, the last from his nape)
+        for th, y, L, r0, out, down in [(1.36, 1.808, 0.052, 0.019, 0.62, 0.1), (1.33, 1.778, 0.078, 0.0235, 0.72, 0.28), (1.3, 1.745, 0.086, 0.025, 0.7, 0.5), (1.28, 1.714, 0.07, 0.022, 0.55, 0.72)]:
+            tuft(s * th, y, L, r0, out, down, 0.099)
+        for th, y, L, r0, out, down in [(1.86, 1.796, 0.058, 0.021, 0.6, 0.45), (1.84, 1.76, 0.07, 0.024, 0.62, 0.62), (1.8, 1.722, 0.066, 0.024, 0.55, 0.85)]:
+            tuft(s * th, y, L, r0, out, down, 0.094)
+        for th, y, L, r0, out, down in [(2.42, 1.79, 0.078, 0.0235, 0.3, 1.25), (2.32, 1.752, 0.08, 0.025, 0.3, 1.3), (2.5, 1.71, 0.07, 0.024, 0.28, 1.4)]:
+            tuft(s * th, y, L, r0, out, down, 0.092)
         # under the jaw, a fringe hanging down toward the throat
         for k in range(2):
             a = V(s * (0.04 + 0.03 * k), 1.705, -0.04 + 0.02 * k)
-            tufts.append(stroke([a + V(0, 0.012, 0), a, a + V(s * 0.008, -0.036, 0.006)], [0.018, 0.0125, 0.0012]))
-    for x0, z0, h, back in [(-0.024, -0.02, 0.018, 0.03), (0.006, -0.032, 0.026, 0.034), (0.03, -0.01, 0.016, 0.032), (-0.008, 0.02, 0.018, 0.038), (0.022, 0.034, 0.012, 0.036)]:
+            tufts.append(stroke([a + V(0, 0.012, 0), a, a + V(s * 0.008, -0.036, 0.006)], [0.018, 0.0125, 0.0024]))
+    for y, L in [(1.776, 0.082), (1.724, 0.078)]:
+        tuft(math.pi, y, L, 0.0255, 0.4, 1.4, 0.09)
+    for x0, z0, h, back in [(-0.026, -0.024, 0.02, 0.038), (0.008, -0.034, 0.03, 0.042), (0.034, -0.012, 0.018, 0.038), (-0.01, 0.022, 0.018, 0.044)]:
         a = V(x0, 1.9, z0)
-        tufts.append(stroke([a - V(0, 0.012, 0), a, a + V(x0 * 0.2, h * 0.7, back * 0.45), a + V(x0 * 0.5, h, back)], [0.016, 0.0145, 0.0095, 0.001]))
+        ps = [a - V(0, 0.012, 0), a, a + V(x0 * 0.2, h * 0.75, back * 0.45), a + V(x0 * 0.5, h, back)]
+        p_, r_ = B.curve(ps, 9, [0.0165, 0.0155, 0.0105, 0.0024])
+        tufts.append(B.ribbon(p_, r_, [V(0, 1, 0)] * len(p_), 0.6))
     # a thick, muscular neck rising out of the kimono's collar
     neck = round_cone((0, 1.5, 0.014), (0, 1.75, 0.004), 0.087, 0.076)
     nape = ellipsoid((0, 1.66, 0.04), (0.085, 0.07, 0.06))
@@ -425,7 +437,7 @@ def g_head():
             d = smax(d, -ellipsoid((s * 0.048, 1.7985, -0.122), (0.03, 0.0135, 0.02), rot_z(-s * 0.22))(p), 0.012)
         d = smin(d, nose(p), 0.01)
         for q in tufts:
-            d = smin(d, q(p), 0.006)
+            d = smin(d, q(p), 0.0035)
         d = smin(d, smin(neck(p), nape(p), 0.04), 0.035)
         return d
 
@@ -442,14 +454,14 @@ def g_head():
     def mats(p, n, own):
         return np.where(own[:, 4] > 0.5, MAT['nose'], MAT['face'])
 
-    g = Garment('head', MAT['face'], 0.0021, (-0.22, 1.4, -0.21), (0.22, 1.97, 0.17), field, owners, 5600, tau=0.006, details=details, mats=mats, outline=0.6)
+    g = Garment('head', MAT['face'], 0.002, (-0.24, 1.4, -0.21), (0.24, 1.97, 0.2), field, owners, 7600, tau=0.006, details=details, mats=mats, outline=0.6)
 
     def fur(p, n, own):
         # short as velvet over his face and muzzle, longer over his crown and
         # down his neck, longest in his ruff
         tuft = own[:, -2 - n_tuft:-2].sum(1)
         face = smooth(-0.045, -0.09, p[:, 2]) * smooth(0.1, 0.07, np.abs(p[:, 0]))
-        L = 0.0095 + 0.003 * smooth(1.74, 1.68, p[:, 1]) + 0.006 * tuft
+        L = 0.0045 + 0.0015 * smooth(1.74, 1.68, p[:, 1]) - 0.0015 * tuft
         # (none at the very points: they're drawn out of the body itself)
         L = L * (1 - face) + 0.0022 * face
         return L * (own[:, 4] < 0.5) * smooth(1.56, 1.62, p[:, 1] + 0.3 * np.maximum(p[:, 2], 0))
@@ -520,11 +532,11 @@ def g_ears():
 TORSO = dict(
     chest=((0, 1.455, 0.0), (0.185, 0.155, 0.128)),
     pecs=((0.074, 1.475, -0.078), (0.083, 0.06, 0.054)),
-    yoke=((0, 1.565, 0.012), (0.2, 0.058, 0.108)),
+    yoke=((0, 1.553, 0.012), (0.186, 0.056, 0.104)),
     belly=((0, 1.3, -0.004), (0.158, 0.13, 0.118)),
-    cap=0.084,
+    cap=0.076,
 )
-KIMONO = dict(loose=0.016, hem=0.94, sleeve=0.4, sleeveR=(0.084, 0.104), shell=0.011)
+KIMONO = dict(loose=0.016, hem=0.94, sleeve=0.4, sleeveR=(0.075, 0.104), shell=0.011)
 SKIRT = dict(top=1.24, c=(0, 1.08, 0.004), r0=0.208, r1=0.262, zs=0.82)
 OBI = dict(y=1.236, half=0.043, lift=0.011, t=0.0085, knot=V(0.022, 1.232, -0.188))
 # the V of his chest showing between the kimono's crossed edges: the left
@@ -568,7 +580,11 @@ def torso_prims():
     belly = ellipsoid(*T['belly'])
     caps = []
     for S, E, W, d, out in [arm_frame(s) for s, _ in SIDES]:
-        caps.append(ellipsoid(S + 0.02 * d - 0.006 * out, (T['cap'], T['cap'] * 1.05, T['cap'] * 0.95)))
+        caps.append(ellipsoid(S + 0.04 * d - 0.01 * out, (T['cap'], T['cap'] * 0.98, T['cap'])))
+        # (the slope of his shoulder, from the root of his neck out to its
+        # point: broad, but no pads)
+        side = 1 if S[0] > 0 else -1
+        caps.append(round_cone((side * 0.05, 1.61, 0.016), S + V(-side * 0.012, -0.022, 0.0), 0.054, 0.054))
     return chest, pecs, yoke, belly, caps
 
 
@@ -579,7 +595,7 @@ def torso_body(p, prims):
         t = smin(t, q(p), 0.04)
     t = smin(t, belly(p), 0.09)
     for q in caps:
-        t = smin(t, q(p), 0.07)
+        t = smin(t, q(p), 0.045)
     return t
 
 
@@ -619,7 +635,7 @@ def sleeve_prims():
     for S, E, W, d, o in [arm_frame(s) for s, _ in SIDES]:
         r0, r1 = KIMONO['sleeveR']
         end = S + KIMONO['sleeve'] * d
-        out.append(dict(S=S, d=d, out=o, end=end, tube=round_cone(S + 0.03 * d, end + 0.01 * d, r0, r1)))
+        out.append(dict(S=S, d=d, out=o, end=end, tube=round_cone(S + 0.045 * d - 0.004 * o, end + 0.01 * d, r0, r1)))
     return out
 
 
@@ -659,10 +675,12 @@ def g_kimono():
             u = (p - sl['S']) @ sl['d']
             # creases round the elbow, where the wide sleeve hangs from his arm
             tube = sl['tube'](p) + 0.011 * creases(p, (12, 9, 12), 13, 0.46, lean=0.8) * smooth(0.08, 0.2, u) * smooth(0.395, 0.36, u)
-            shell = smax(tube, -(tube + KIMONO['shell']), 0.004)
+            # (its end turned back in a broad, flat cuff)
+            tube = tube - 0.005 * smooth(0.352, 0.356, u)
+            # (hollow only as far up as can be seen into: any further and the
+            # inside comes out through the outside as the elbow bends)
+            shell = smax(tube, -np.maximum(tube + KIMONO['shell'], 0.355 - u), 0.004)
             shell = smax(shell, u - KIMONO['sleeve'], 0.006)
-            # (its end turned back in a broad cuff)
-            shell = smin(shell, torus_axis(sl['end'] - 0.012 * sl['d'], sl['d'], KIMONO['sleeveR'][1] - 0.002, 0.012)(p), 0.004)
             t = smin(t, shell, 0.05)
         return t
 
@@ -673,8 +691,8 @@ def g_kimono():
     n_torso = len(owners)
     skirt = Prim(skirt_fn, (-0.3, KIMONO['hem'] - 0.02, -0.25), (0.3, SKIRT['top'] + 0.02, 0.25))
     owners.append((skirt, skirt_weights))
-    for sl, cap, (s, L) in zip(sleeves, caps, SIDES):
-        w = by_axis(sl['S'], sl['d'], [(-0.03, 'clav' + L), (0.08, 'arm' + L), (0.27, 'arm' + L), (0.36, 'fore' + L)])
+    for sl, cap, (s, L) in zip(sleeves, caps[::2], SIDES):
+        w = by_axis(sl['S'], sl['d'], [(-0.03, 'clav' + L), (0.08, 'arm' + L), (UPPER_ARM - 0.03, 'arm' + L), (UPPER_ARM + 0.03, 'fore' + L)])
         owners += [(cap, w), (sl['tube'], w)]
     arms = [arm_frame(s) for s, _ in SIDES]
 
@@ -726,8 +744,8 @@ def skirt_weights(p):
 
 OBI_TAILS = [
     # (points down from the knot, half-width) - the long end and the short one
-    dict(pts=[V(0.026, 1.222, -0.196), V(0.056, 1.09, -0.205), V(0.082, 0.95, -0.216), V(0.1, 0.8, -0.212)], hw=0.037, name='obiA'),
-    dict(pts=[V(0.0, 1.222, -0.194), V(-0.036, 1.1, -0.202), V(-0.066, 0.97, -0.212), V(-0.088, 0.845, -0.208)], hw=0.034, name='obiB'),
+    dict(pts=[V(0.034, 1.216, -0.198), V(0.074, 1.09, -0.207), V(0.112, 0.95, -0.214), V(0.138, 0.8, -0.206)], hw=0.036, name='obiA'),
+    dict(pts=[V(-0.004, 1.216, -0.196), V(-0.044, 1.1, -0.204), V(-0.08, 0.97, -0.212), V(-0.106, 0.845, -0.206)], hw=0.034, name='obiB'),
 ]
 
 
@@ -742,9 +760,9 @@ def g_obi():
         return smax(d, np.abs(p[:, 1] - O['y']) - O['half'], 0.003)
 
     band = Prim(band_fn, (-0.28, O['y'] - 0.06, -0.24), (0.28, O['y'] + 0.06, 0.24))
-    knot = round_box(O['knot'] + V(-0.008, 0.002, -0.006), (0.0215, 0.034, 0.016), 0.014, rot_z(0.12))
+    knot = round_box(O['knot'] + V(-0.008, 0.002, -0.006), (0.0285, 0.037, 0.0185), 0.013, rot_z(0.12))
     # (the two loops of it, folded flat either side)
-    loops = [ellipsoid(O['knot'] + V(x, y, 0.004), (0.05, 0.0235, 0.0155), rot_z(a)) for x, y, a in ((-0.052, 0.006, -0.2), (0.04, 0.002, 0.24))]
+    loops = [ellipsoid(O['knot'] + V(x, y, 0.006), (0.03, 0.021, 0.0135), rot_z(a)) for x, y, a in ((-0.045, 0.014, -0.35), (0.03, 0.012, 0.35))]
     loop = Prim(lambda p: np.minimum(loops[0](p), loops[1](p)), np.minimum(loops[0].lo, loops[1].lo), np.maximum(loops[0].hi, loops[1].hi))
     tails = []
     for T in OBI_TAILS:
@@ -883,6 +901,10 @@ def g_arms():
     parts, owners = [], []
     for s, L in SIDES:
         S, d, upper, fore, belly = arm_prims(s, L)
+        # (from where it can be seen out of its sleeve, so it never comes
+        # through the cloth higher up)
+        cut = lambda q, S=S, d=d: Prim(lambda p: smax(q(p), 0.347 - (p - S) @ d, 0.004), q.lo, q.hi)
+        upper, fore, belly = cut(upper), cut(fore), cut(belly)
         parts.append((upper, fore, belly))
         owners += [(upper, by_axis(S, d, [(0.1, 'arm' + L)])), (fore, by_axis(S, d, [(UPPER_ARM - 0.03, 'arm' + L), (UPPER_ARM + 0.03, 'fore' + L), (UPPER_ARM + FOREARM - 0.02, 'fore' + L), (UPPER_ARM + FOREARM + 0.01, 'hand' + L)])), (belly, by_axis(S, d, [(UPPER_ARM - 0.03, 'arm' + L), (UPPER_ARM + 0.03, 'fore' + L)]))]
         # (the lower legs too: out of the hakama's gather to the ankle,
@@ -910,7 +932,7 @@ def g_arms():
 
     g = Garment('arms', MAT['fur'], 0.0026, (-0.48, 0.06, -0.12), (0.48, 1.68, 0.12), field, owners, 2600, tau=0.012, details=details, outline=0.65)
     # (none up his sleeves or under his wraps; longer down his shins)
-    g.fur = lambda p, n, own: np.where(p[:, 1] < 0.6, 0.0085 * smooth(0.36, 0.32, p[:, 1]), 0.0065 * smooth(0.3, 0.34, details(p, n, own)[:, 0]) * (1 - smooth(0.405, 0.42, details(p, n, own)[:, 0])))
+    g.fur = lambda p, n, own: np.where(p[:, 1] < 0.6, 0.004 * smooth(0.36, 0.32, p[:, 1]), 0.0035 * smooth(0.3, 0.34, details(p, n, own)[:, 0]) * (1 - smooth(0.405, 0.42, details(p, n, own)[:, 0])))
     return g
 
 
@@ -1012,10 +1034,11 @@ def g_hands():
             for q in ps[3:]:
                 d = smin(d, q(p), 0.007)
             out = np.minimum(out, d)
-        # (a handle's way through each fist)
+        # (closed: a handle in it goes in at one side and comes out at the
+        # other, and empty there's no hole through it)
         for s, _ in SIDES:
             A, up = grip_frame(s)
-            out = smax(out, -round_cone(A - 0.09 * up, A + 0.09 * up, 0.0158, 0.0158)(p), 0.003)
+            out = smin(out, round_cone(A - 0.03 * up, A + 0.026 * up, 0.021, 0.021)(p), 0.003)
         return out
 
     return Garment('hands', MAT['hand'], 0.0016, (-0.5, 0.82, -0.1), (0.5, 1.06, 0.1), field, owners, 3000, tau=0.006, outline=0.6)

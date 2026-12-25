@@ -456,13 +456,20 @@ export const CONFIG = {
   swayPeriod: 34,
 
   // Rendering
-  maxPixelRatio: 2,
-  // (below one pixel per CSS pixel only for a device that still can't hold
-  // the rate at one - and only if stepping down really does make it quicker:
-  // see core/quality.js)
-  minPixelRatio: 0.75,
-  // The ground's patterns are blurred along the run by this share of how far
-  // the road moves in a frame (a camera's shutter: 0.5 = half the frame), so
-  // tiles and grass don't strobe at speed; 0 turns it off.
-  motionBlur: 0.5,
+  // The resolution, in device pixels per CSS pixel (see core/quality.js), by
+  // how fast the GPU is known to be: where a device with nothing remembered
+  // starts, and as high as it may climb if it has the room (never past the
+  // display's own pixels). floor: it is never drawn softer than this,
+  // whatever the device (a display with fewer: its own pixels).
+  sharp: {
+    floor: 1.5,
+    high: { start: 2.5, max: 3 },
+    mid: { start: 2, max: 2.5 },
+    low: { start: 1.75, max: 2 },
+  },
+  // The ground's patterns can be blurred along the run by a share of how far
+  // the road moves in a frame (a camera's shutter: 0.5 = half the frame). Off:
+  // it grew with the pace, so the longer a run went on the softer the road,
+  // the grass and the bookshelves got.
+  motionBlur: 0,
 };

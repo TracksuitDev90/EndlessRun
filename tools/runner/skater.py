@@ -814,8 +814,8 @@ def g_tee():
         # dragging down from each armpit, a few wrinkles where it gathers
         # over the hips
         az = np.arctan2(p[:, 0], -p[:, 2])
-        t = t + 0.0075 * creases(p, (11, 5.5, 11), 7, 0.46) * smooth(1.2, 1.05, y)
-        t = t + 0.0055 * pipes(az * 2.0 + 0.5 * np.sin(y * 13)) * smooth(0.95, 0.78, y)
+        t = t + 0.0068 * creases(p, (9, 3.2, 9), 7, 0.5) * smooth(1.2, 1.05, y)
+        t = t + 0.0045 * pipes(az * 1.6 + 0.35 * np.sin(y * 9)) * smooth(0.95, 0.78, y)
         pit = np.exp(-(((np.abs(p[:, 0]) - 0.11) / 0.022) ** 2)) * smooth(1.2, 1.1, y) * smooth(0.86, 1.0, y)
         t = t - 0.004 * pit
         # (hollow just inside its hem, so it reads as cloth hanging over her
@@ -944,32 +944,34 @@ def g_legs():
     for s, L in SIDES:
         x = s * HIP_JOINT[0]
         w = by_y([(0.14, 'foot' + L), (0.19, 'shin' + L), (kn - 0.04, 'shin' + L), (kn + 0.03, 'thigh' + L)])
-        thigh = round_cone((x, 0.785, 0.01), (x + s * 0.004, kn + 0.02, 0.0), 0.05, 0.039)
-        knee = ellipsoid((x + s * 0.004, kn + 0.004, -0.019), (0.027, 0.03, 0.017))
-        calf = round_cone((x + s * 0.004, kn - 0.01, 0.006), (x + s * 0.006, 0.3, 0.015), 0.038, 0.04)
-        shin = round_cone((x + s * 0.006, 0.3, 0.011), (x + s * 0.007, 0.15, 0.004), 0.039, 0.028)
+        # (athletic: a strong thigh, a defined knee, a full calf high up at the
+        # back running down into a fine ankle)
+        leg = B.limb([(y, r, x + s * dx, z) for y, r, dx, z in [
+            (0.84, 0.057, 0.0, 0.01), (0.7, 0.0505, 0.002, 0.007), (0.58, 0.0435, 0.003, 0.002), (kn, 0.0372, 0.004, -0.002), (kn - 0.05, 0.0362, 0.005, 0.005),
+            (0.345, 0.0382, 0.0065, 0.013), (0.28, 0.0345, 0.0065, 0.0125), (0.2, 0.0275, 0.007, 0.007), (0.13, 0.026, 0.007, 0.005)]])
+        knee = ellipsoid((x + s * 0.004, kn + 0.004, -0.0235), (0.0215, 0.026, 0.0165))
         # the crew sock, a touch fuller than the leg, ribbed at its top
-        sock = round_cone((x + s * 0.007, 0.13, 0.006), (x + s * 0.007, SOCK_TOP - 0.006, 0.012), 0.03, 0.04)
-        cuff = torus_y((x + s * 0.007, SOCK_TOP - 0.012, 0.012), 0.038, 0.006)
-        prims.append((thigh, knee, calf, shin, sock, cuff))
-        owners += [(q, w) for q in (thigh, knee, calf, shin, sock, cuff)]
+        sock = B.limb([(y, r, x + s * 0.007, z) for y, r, z in [(0.09, 0.031, 0.006), (0.17, 0.0315, 0.007), (0.23, 0.0355, 0.0095), (SOCK_TOP, 0.0402, 0.0125)]])
+        prims.append((leg, knee, sock))
+        owners += [(q, w) for q in (leg, knee, sock)]
 
     def field(p):
         out = np.full(len(p), 1.0)
-        for thigh, knee, calf, shin, sock, cuff in prims:
-            d = smin(smin(thigh(p), calf(p), 0.04), shin(p), 0.06)
-            d = smin(d, knee(p), 0.02)
-            sk = smin(sock(p), cuff(p), 0.008)
-            d = smin(d, sk, 0.006)
-            out = np.minimum(out, d)
+        for leg, knee, sock in prims:
+            d = smin(leg(p), knee(p), 0.02)
+            # (its cuff a band a little proud, cut off square)
+            y = p[:, 1]
+            sk = sock(p) - 0.0014 * smooth(SOCK_TOP - 0.027, SOCK_TOP - 0.0255, y)
+            sk = smax(sk, y - SOCK_TOP, 0.003)
+            out = np.minimum(out, smin(d, sk, 0.002))
         return out
 
     def details(p, n, own):
         # x: on the sock's cuff
-        cuff = own[:, 5] + own[:, 11]
+        cuff = (own[:, 2] + own[:, 5]) * smooth(SOCK_TOP - 0.027, SOCK_TOP - 0.0255, p[:, 1])
         return np.stack([cuff, np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    return Garment('legs', MAT['leg'], 0.003, (-0.17, 0.08, -0.08), (0.17, 0.92, 0.08), field, owners, 2400, tau=0.012, details=details, outline=0.7)
+    return Garment('legs', MAT['leg'], 0.003, (-0.17, 0.08, -0.08), (0.17, 0.92, 0.08), field, owners, 3200, tau=0.012, details=details, outline=0.62)
 
 
 # Her skate shoes: low and slim, white leather, on a flat cupsole ribbed all
@@ -978,34 +980,38 @@ def g_legs():
 def shoe_pattern():
     import shoes as K
 
-    cap = lambda k, y, z: np.maximum(y - k.sole_top(z) - 0.012 - 0.35 * np.maximum(-0.1 - z, 0), z + 0.075)
-    counter = lambda y, z: np.maximum(-(z - 0.022 + 0.5 * (y - 0.05)), y - 0.092)
+    # a guard low round the toe, another sweeping up over the heel
+    toe = lambda z: np.interp(z, [-0.2, -0.17, -0.145, -0.115, -0.088, -0.062], [0.07, 0.068, 0.06, 0.05, 0.041, 0.032])
+    heel = lambda z: np.interp(z, [-0.056, -0.02, 0.008, 0.03, 0.062], [0.03, 0.043, 0.06, 0.082, 0.098])
 
     def parts(k, u, y, z, out):
-        out = np.where(counter(y, z) < 0, K.PART['heel'], out)
-        return np.where(cap(k, y, z) < 0, K.PART['toe'], out)
+        out = np.where((y < heel(z)) & (z > -0.058), K.PART['heel'], out)
+        return np.where((y < toe(z)) & (z < -0.058), K.PART['toe'], out)
+
+    def edge(k, u, y, z):
+        return np.where(z < -0.058, (y - toe(z)) * 0.92, (y - heel(z)) * 0.8)
 
     def carve(k, u, y, z):
-        return K.seam(cap(k, y, z), 0.0022) + K.seam(counter(y, z), 0.0022)
+        return -0.0014 * smooth(0.0012, -0.0012, edge(k, u, y, z))
 
     return dict(
-        x=SHOE_X, toe=SHOE_TOE + 0.003, heel=SHOE_HEEL - 0.002, wide=0.93,
-        crown=[(SHOE_TOE, 0.054), (-0.178, 0.064), (-0.15, 0.067), (-0.12, 0.071), (-0.09, 0.081), (-0.06, 0.098), (-0.035, 0.112), (0.0, 0.1), (SHOE_HEEL, 0.082)], round=2.3,
+        x=SHOE_X, toe=SHOE_TOE + 0.003, heel=SHOE_HEEL - 0.002, wide=0.98,
+        crown=[(SHOE_TOE, 0.06), (-0.178, 0.072), (-0.15, 0.075), (-0.12, 0.079), (-0.09, 0.089), (-0.06, 0.106), (-0.035, 0.12), (0.0, 0.108), (SHOE_HEEL, 0.088)], round=2.4,
         ankle=dict(y=[0.02, 0.05, 0.08, 0.11, 0.16], rx=[0.036, 0.035, 0.035, 0.0365, 0.037], rz=[0.044, 0.042, 0.0415, 0.043, 0.044], cz=[0.018, 0.017, 0.013, 0.009, 0.009]),
-        top=[(-0.06, 0.121), (-0.034, 0.115), (0.0, 0.092), (0.024, 0.095), (0.05, 0.112)], hole=0.0068, floor=0.07, pad=(0.003, 0.0085), blend=0.024,
-        sole=[(SHOE_TOE, 0.036), (-0.175, 0.031), (-0.12, 0.027), (0.0, 0.027), (SHOE_HEEL, 0.029)],
+        top=[(-0.06, 0.129), (-0.034, 0.123), (0.0, 0.1), (0.024, 0.103), (0.05, 0.12)], hole=0.0068, floor=0.07, pad=(0.003, 0.0085), blend=0.024,
+        sole=[(SHOE_TOE, 0.042), (-0.175, 0.037), (-0.12, 0.033), (0.0, 0.033), (SHOE_HEEL, 0.035)],
         ground=[(SHOE_TOE, 0.009), (-0.175, 0.002), (-0.15, 0.0), (0.045, 0.0), (SHOE_HEEL, 0.003)],
-        proud=(0.0035, 0.0035), line=(0.84, 0.0012), edge=0.0035,
-        tongue=(0.134, -0.04, 0.0195, 0.004), lean=0.3,
-        stay={'at': (-0.125, 0.072), 'half': (0.0075, 0.0135), 'wide': 0.0115, 'proud': 0.002},
-        laces=(4, 0.0027), bow=0.032, parts=parts, carve=carve, bend=(-0.098, 0.022),
+        proud=(0.005, 0.0055), line=(0.84, 0.0012), edge=0.0035,
+        tongue=(0.143, -0.04, 0.0205, 0.0045), lean=0.3,
+        stay={'at': (-0.125, 0.08), 'half': (0.0075, 0.0135), 'wide': 0.0115, 'proud': 0.002},
+        laces=(4, 0.0027), bow=0.034, parts=parts, carve=carve, edge_at=edge, bend=(-0.098, 0.022),
     )
 
 
 def g_shoes():
     import shoes as K
 
-    return K.make_shoes(shoe_pattern(), MAT['shoe'], 0.002, 4200, 0.6, 'shoes')
+    return K.make_shoes(shoe_pattern(), MAT['shoe'], 0.002, 5200, 0.55, 'shoes')
 
 
 def g_arm(s, L):
@@ -1124,7 +1130,9 @@ def g_board():
         wheel = np.abs(np.abs(p[:, 0]) - D['axle']) / (D['wheel_w'] / 2)
         return np.stack([x, z, face, wheel], 1)
 
-    return Garment('board', MAT['deck'], 0.0024, (-0.13, -0.004, -0.42), (0.13, Y + 0.07, 0.42), field, owners, 3400, tau=0.003, details=details, mats=mats)
+    g = Garment('board', MAT['deck'], 0.0022, (-0.13, -0.004, -0.42), (0.13, Y + 0.07, 0.42), field, owners, 4200, tau=0.003, details=details, mats=mats, outline=0.8)
+    g.grow = 2.0
+    return g
 
 
 # --------------------------------------------------------------------------------

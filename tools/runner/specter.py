@@ -622,7 +622,7 @@ def g_sleeves():
     for s, L in SIDES:
         S, E, W, d, out = arm_frame(s)
         us = [0.0, 0.06, 0.14, 0.2, UPPER_ARM - 0.01, CUFF_U - 0.025, CUFF_U]
-        rs = [0.045, 0.05, 0.053, 0.055, 0.055, 0.052, 0.047]
+        rs = [0.034, 0.04, 0.047, 0.053, 0.055, 0.052, 0.047]
         sl = aloft(S + V(0, 0.01, 0), d, us, rs, side=out, start=0.03, end=0.004)
         # (rolled up in a thick, soft bundle)
         roll = torus_axis(S + d * (CUFF_U - 0.01), d, 0.0395, 0.0145)

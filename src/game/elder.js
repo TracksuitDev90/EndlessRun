@@ -2,7 +2,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { makeCharacterMaterials } from '../render/shaders.js';
 import { TAU, clamp, smooth, Spring, turnRem, slerpShare } from './rig.js';
 import { Cloth } from './cloth.js';
-import { palette, setColliders, sheetGeometry, writeSheet } from './kit.js';
+import { lockGeometry, palette, setColliders, sheetGeometry, writeSheet } from './kit.js';
 import { Player, C, hermite, HAND_KIT } from './player.js';
 import { CONFIG } from '../config.js';
 import { Dust } from './dust.js';
@@ -83,11 +83,32 @@ export const BEARD = {
   length: 0.98, // from under the chin to the tip, hanging
   tipW: 0.035, // how wide it narrows to at the tip (each side)
   bulge: 0.098, // ...and how wide it swells out to below the chin (each side)
-  thick: 0.017, // half its depth, before the taper (see VS_CHAR: fullest under the chin)
-  subU: 3,
-  subV: 2,
+  thick: 0.017, // half its depth
   margin: 0.007,
 };
+
+// The locks it's drawn as: three layers of them, waving down over one
+// another (see lockGeometry) - a full one close in, the long ones over it
+// that part toward his belly and end each in its own curl, and a few short
+// ones out from under the moustache. The same every time.
+const BEARD_LOCKS = (() => {
+  const out = [];
+  const h = (k) => {
+    const x = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const row = (n, layer, f) => {
+    for (let i = 0; i < n; i++) {
+      const c = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+      const a = h(i + layer * 31), b = h(i + layer * 31 + 9.7);
+      out.push({ id: layer * 16 + i, phase: 1.9 * a + (i % 2 ? 0.7 : 0) + layer * 1.3, ...f(c, a, b) });
+    }
+  };
+  row(7, 0, (c, a, b) => ({ u0: 0.5 + 0.42 * c, u1: 0.5 + 0.46 * c, v0: 0, v1: 0.86 + 0.1 * a - 0.2 * Math.abs(c), w: 0.025, d: 0.014, lift: 0.013, wave: 0.013, turns: 1.8 + 0.4 * b }));
+  row(6, 1, (c, a, b) => ({ u0: 0.5 + 0.4 * c, u1: 0.5 + 0.56 * c, v0: 0, v1: 0.9 + 0.1 * a - 0.26 * Math.abs(c), w: 0.0215, d: 0.017, lift: 0.028, wave: 0.021, turns: 2.0 + 0.5 * b }));
+  row(4, 2, (c, a, b) => ({ u0: 0.5 + 0.26 * c, u1: 0.5 + 0.42 * c, v0: 0.0, v1: 0.52 + 0.2 * a - 0.06 * Math.abs(c), w: 0.0185, d: 0.0165, lift: 0.045, wave: 0.02, turns: 1.4 + 0.3 * b }));
+  return out;
+})();
 
 // The skirt of the robe: u runs from the left front edge round the back to
 // the right front edge, v down from the waist to the hem. Heavy wool, full:
@@ -379,8 +400,8 @@ export class Elder extends Player {
     this.beardRest = beardBind(R);
     this.skirtRest = skirtBind(R);
     this.underRest = underBind(R);
-    const mk = (S, rest, mat, pair) => {
-      const geo = sheetGeometry(S, rest, mat);
+    const mk = (S, rest, mat, pair, locks) => {
+      const geo = locks ? lockGeometry(S, rest, mat, locks) : sheetGeometry(S, rest, mat);
       for (const [mm, k] of [[pair[0], 0], [pair[1], 1]]) {
         const mesh = new THREE.Mesh(geo, mm);
         mesh.frustumCulled = false;
@@ -388,7 +409,7 @@ export class Elder extends Player {
         this.root.add(mesh);
       }
     };
-    mk(BEARD, this.beardRest, this.asset.meta.materials.beard, mats.sheets[0]);
+    mk(BEARD, this.beardRest, this.asset.meta.materials.beard, mats.sheets[0], BEARD_LOCKS);
     mk(SKIRT, this.skirtRest, this.asset.meta.materials.skirt, mats.sheets[1]);
     // (the under-robe's skirt is drawn as material 14: see CHAR_DETAIL)
     mk(UNDER, this.underRest, UNDER_MAT, mats.sheets[2]);

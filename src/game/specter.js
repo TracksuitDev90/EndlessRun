@@ -409,10 +409,10 @@ export class Specter extends Player {
   // His free (left) hand clasped behind his back, under the cape - the
   // sleuth's own stance. k: how far into it.
   handBehind(r, k) {
-    r[C.shLx] = mix(r[C.shLx], -0.42, k);
-    r[C.shLz] = mix(r[C.shLz], 0.16, k);
-    r[C.shLy] = mix(r[C.shLy], 1.25, k);
-    r[C.elL] = mix(r[C.elL], 1.75, k);
+    r[C.shLx] = mix(r[C.shLx], -0.78, k);
+    r[C.shLz] = mix(r[C.shLz], 0.3, k);
+    r[C.shLy] = mix(r[C.shLy], 1.55, k);
+    r[C.elL] = mix(r[C.elL], 1.3, k);
     r[C.wrL] = mix(r[C.wrL], 0.2, k);
     r[C.wrLz] = mix(r[C.wrLz], 0.3, k);
     r[C.clL] = mix(r[C.clL], -0.02, k);

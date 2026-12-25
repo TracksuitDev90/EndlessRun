@@ -183,11 +183,14 @@ async function boot() {
   // adapts to hold the rate.
   const pacer = new FramePacer();
   if (params.fps) pacer.cap = params.fps;
+  const sharp = CONFIG.sharp[gpu.tier] || CONFIG.sharp.mid;
   const quality = new Quality({
-    deviceDpr: Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio),
-    minDpr: CONFIG.minPixelRatio,
+    deviceDpr: window.devicePixelRatio || 1,
+    floor: CONFIG.sharp.floor,
+    start: sharp.start,
+    max: sharp.max,
+    size: [window.innerWidth, window.innerHeight],
     fixedDpr: params.dpr ? Math.min(params.dpr, 3) : 0,
-    firstDpr: gpu.tier === 'low' ? 1 : 0,
   });
 
   // Resizing reallocates the canvas (and its multisampled buffers), so it is
@@ -523,7 +526,7 @@ async function boot() {
     if (game.splash.active || game.warp.active) quality.hold(0.3);
     if (admitting && game.state === 'title') quality.hold(1);
     // (a new resolution is taken up at the top of the next frame)
-    if (quality.sample(pacer.raw, pacer.late)) resizePending = true;
+    if (quality.sample(pacer.raw, js / 1000, game.state === 'title')) resizePending = true;
     if (stats) stats(dt, js);
   }
 

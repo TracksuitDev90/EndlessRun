@@ -74,9 +74,9 @@ HEAD = B.HeadSpace(HEAD_S, (0, HEAD_Y, 0), (0, HEAD_Y - 0.012, 0))
 to_head, from_head = HEAD.to, HEAD.place
 
 # the backpack: body centre, half extents; the lid on top hinges at its back
-PACK = dict(c=(0.0, 0.888, 0.143), half=(0.094, 0.122, 0.048), r=0.038)
+PACK = dict(c=(0.0, 0.884, 0.146), half=(0.1, 0.13, 0.05), r=0.034)
 PACK_PIVOT = (0.0, 1.02, 0.1)  # where the straps meet the pack: it bounces about here
-LID_PIVOT = (0.0, 0.993, 0.187)  # the lid's hinge, at the top of the pack's back
+LID_PIVOT = (0.0, 0.997, 0.191)  # the lid's hinge, at the top of the pack's back
 
 # springy hair: [bone, pivot (body space), parent] and how it swings in the
 # game (stiffness Hz, damping, push, limit)
@@ -246,7 +246,7 @@ def lock(ctrl, radii, flat=0.5, n=9):
     pts, r = B.curve(ctrl, n, radii)
     c = V(*CRAN[0])
     ups = [unit3(p - V(0, min(p[1], c[1]), c[2])) for p in pts]
-    return B.ribbon(pts, np.maximum(r, 0.0006), ups, flat)
+    return B.ribbon(pts, np.maximum(r, 0.0026), ups, flat)
 
 
 def comb(s0, s1, tip, r0, lift=0.02, bow=0.0, flat=0.5):
@@ -260,7 +260,7 @@ def comb(s0, s1, tip, r0, lift=0.02, bow=0.0, flat=0.5):
     e = V(*tip)
     m = 0.42 * pts[-1] + 0.58 * e
     pts += [m + bow * unit3(V(m[0], 0, m[2] - CRAN[0][2])), e]
-    return lock(pts, [r0 * k for k in (0.4, 0.75, 1.0, 1.0, 0.68, 0.03)], flat, 11)
+    return lock(pts, [r0 * k for k in (0.4, 0.75, 1.0, 1.0, 0.66, 0.1)], flat, 11)
 
 
 # her hair is parted a little to her right (theta, elevation)
@@ -289,7 +289,7 @@ def fringe_locks():
 
 
 # the knot: high on the back of her crown
-BUN = V(0.004, 1.518, 0.098)
+BUN = V(0.004, 1.535, 0.106)
 SWEPT = 15  # how many locks the hair drawn back into it lies in
 
 
@@ -337,13 +337,16 @@ def g_hair():
         off = np.abs(np.arctan2(p[:, 0], -(p[:, 2] - 0.014)) - PART[0])
         edge = edge + 0.055 * np.maximum(1 - off / 0.34, 0)
         # (each lock's end hangs a little below the partings between)
-        edge = edge + 0.02 * (part - 0.35) * smooth(1.7, 2.2, th)
+        edge = edge + 0.034 * (part - 0.4) * smooth(1.55, 2.1, th)
         # (behind, it doesn't follow the skull in under itself but hangs
         # straight, over the roots of the long hair)
         back = smooth(1.75, 2.15, th)
         q = p.copy()
         q[:, 1] += back * np.maximum(1.352 - p[:, 1], 0)
         thick = 0.0125 + 0.0115 * np.maximum(smooth(1.31, 1.42, p[:, 1]), back)
+        # (its ends stand off the long hair they lie over, so there's an edge
+        # there and a shade under it, not a seam)
+        thick = thick + 0.011 * back * smooth(1.345, 1.285, p[:, 1])
         d = skull(q) - thick + 0.0052 * part * smooth(0.22, 0.5, ang) * smooth(0.0, 0.5, th)
         return smax(d, edge - p[:, 1], 0.014)
 
@@ -358,31 +361,37 @@ def g_hair():
             lock([x((0.1, 1.3, 0.044)), x((0.113, 1.24, 0.036)), x((0.116, 1.19, 0.01)), x((0.107, 1.14, -0.026)), x((0.094, 1.09 if s < 0 else 1.1, -0.054))], [0.012, 0.018, 0.0195, 0.0145, 0.0008], 0.5),
         ]
 
-    # the knot (its own axis: out from the head and up)
+    # the knot (its own axis: out from the head and up): a round ball of hair,
+    # one thick hank wound up over it from its foot to its crown and a second
+    # tucked across the other way, with a tuft of short ends springing out of
+    # the top, each curling its own way
     c = V(*CRAN[0])
     ax = unit3(unit3(BUN - c) + V(0, 0.55, 0))
     sx = V(1, 0, 0)
     sz = unit3(np.cross(sx, ax))
-    core = ellipsoid(BUN, (0.043, 0.04, 0.043))
-    foot = BUN - 0.046 * unit3(BUN - c)
+    core = ellipsoid(BUN, (0.046, 0.043, 0.046))
+    foot = BUN - 0.05 * unit3(BUN - c)
     tie = torus_axis(foot + 0.01 * unit3(BUN - c), unit3(BUN - c), 0.027, 0.0095)
     coils = []
-    # (each loop lies in a plane of its own, tipped from the knot's: about
-    # sx, about sz)
-    for a0, turn, tx, tz, rr, r in [(0.4, 4.6, 0.12, -0.2, 0.038, 0.0265), (2.6, 4.2, 1.2, 0.25, 0.037, 0.0225), (5.2, 4.0, -0.5, 1.15, 0.037, 0.0215)]:
-        u1 = unit3(sx + tz * ax)
-        u2 = unit3(sz + tx * ax)
-        ps = [BUN + rr * (0.8 + 0.3 * math.sin(math.pi * t)) * (math.cos(a0 + turn * t) * u1 + math.sin(a0 + turn * t) * u2) for t in np.linspace(0, 1, 7)]
-        p_, r_ = B.curve(ps, 14, [r * k for k in (0.35, 0.8, 1.0, 1.05, 1.0, 0.75, 0.2)])
-        coils.append(B.ribbon(p_, r_, [unit3(q - BUN) for q in p_], 0.85))
+    for a0, turn, rise, tx, tz, R0, r in [(2.2, 7.4, (-0.62, 1.12), 0.0, 0.0, 0.041, 0.0205), (5.4, 3.6, (-0.2, 0.5), 1.15, 0.35, 0.041, 0.0175)]:
+        # (over a ball, from one latitude to another; tipped about sx and sz)
+        up = unit3(ax + tx * sz + tz * sx)
+        u1 = unit3(sx - up * (sx @ up))
+        u2 = np.cross(up, u1)
+        ps = []
+        for t in np.linspace(0, 1, 12):
+            la, a_ = rise[0] + (rise[1] - rise[0]) * t, a0 + turn * t
+            ps.append(BUN + R0 * (math.cos(la) * (math.cos(a_) * u1 + math.sin(a_) * u2) + math.sin(la) * up))
+        p_, r_ = B.curve(ps, 30, [r * k for k in (0.3, 0.7, 0.9, 1.0, 1.05, 1.05, 1.05, 1.0, 0.95, 0.85, 0.7, 0.4)])
+        coils.append(B.ribbon(p_, np.maximum(r_, 0.004), [unit3(q - BUN) for q in p_], 0.62))
     ends = []
-    for a, out, ln, bend in [(0.5, 1.2, 0.082, 0.9), (1.6, 0.6, 0.084, -0.8), (2.9, 1.15, 0.078, 0.8), (4.1, 0.8, 0.082, -0.9), (5.3, 0.95, 0.08, 0.7)]:
+    for a, out, ln, bend, r in [(0.15, 0.95, 0.082, 0.9, 0.0135), (1.2, 0.5, 0.1, -0.8, 0.0145), (2.35, 0.75, 0.084, 0.9, 0.013), (3.7, 0.3, 0.092, -0.9, 0.0135), (5.1, 0.9, 0.074, 0.8, 0.0115)]:
         d = unit3(ax + out * (math.cos(a) * sx + math.sin(a) * sz))
         sd = unit3(-math.sin(a) * sx + math.cos(a) * sz) * bend
-        b = BUN + 0.022 * d
-        ps = [b, b + d * ln * 0.4 + sd * 0.002, b + d * ln * 0.74 + sd * 0.014, b + d * ln * 0.94 + sd * 0.044]
-        p_, r_ = B.curve(ps, 9, [0.0155, 0.0125, 0.0068, 0.0002])
-        ends.append(B.ribbon(p_, r_, [unit3(np.cross(d, sd))] * len(p_), 0.6))
+        b = BUN + 0.016 * ax + 0.012 * d
+        ps = [b, b + d * ln * 0.36 - sd * 0.004, b + d * ln * 0.66 + sd * 0.002, b + d * ln * 0.88 + sd * 0.014, b + d * ln + sd * 0.034]
+        p_, r_ = B.curve(ps, 16, [r * k for k in (1.0, 1.0, 0.78, 0.45, 0.13)])
+        ends.append(B.ribbon(p_, r_, [unit3(np.cross(d, sd))] * len(p_), 0.8))
     bun = coils + ends
     def field(p):
         d = np.minimum(lower(p), cap(p))
@@ -418,7 +427,7 @@ def g_hair():
         out[on, 3] = (np.floor(k) * 0.618034) % 1
         return out
 
-    return HEAD.garment(Garment('hair', MAT['hair'], 0.0022, (-0.2, 1.03, -0.17), (0.2, 1.65, 0.2), field, owners, 6000, tau=0.005, details=details, outline=0.7))
+    return HEAD.garment(Garment('hair', MAT['hair'], 0.0021, (-0.2, 1.03, -0.17), (0.2, 1.68, 0.24), field, owners, 7600, tau=0.005, details=details, outline=0.62))
 
 
 def core_axis(ball):
@@ -536,7 +545,7 @@ def g_sweater():
         t = sweater_body(p, prims)
         # a loose, slouchy knit: soft ripples where it gathers over the belly
         t = t + 0.0052 * creases(p, (15, 6, 15), 3) * smooth(1.03, 0.9, y)
-        t = t + 0.004 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.4 + 0.3 * np.sin(y * 40)) * smooth(0.87, 0.82, y)
+        t = t + 0.0022 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 9 + 1.2 * np.sin(y * 24)) * smooth(0.88, 0.82, y) * smooth(0.79, 0.805, y)
         t = smin(t, hemband(p), 0.02)
         t = smax(t, SWEATER['hem'] - y, 0.012)
         t = smin(t, collar(p), 0.014)
@@ -579,9 +588,11 @@ def g_sweater():
 
 def g_tee():
     # only the tee's hem shows, under the sweater's
-    hem = Prim(lambda p: smax(smax(ellipsoid((0, 0.757, 0.004), (0.1145, 0.075, 0.0895)).fn(p) + 0.004 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.2), 0.752 + 0.012 * p[:, 0] / 0.13 - p[:, 1], 0.006), p[:, 1] - 0.83, 0.006),
+    hem = Prim(lambda p: smax(smax(ellipsoid((0, 0.757, 0.004), (0.1145, 0.075, 0.0895)).fn(p) + 0.003 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 8), 0.752 + 0.012 * p[:, 0] / 0.13 - p[:, 1], 0.006), p[:, 1] - 0.808, 0.006),
                (-0.14, 0.73, -0.11), (0.14, 0.84, 0.12))
-    owners = [(hem, by_y([(0.78, 'hips'), (0.82, 'spine')]))]
+    # (carried by the same bones as the sweater over it, so it never comes
+    # out through it as she bends)
+    owners = [(hem, by_y([(0.8, 'hips'), (0.88, 'spine')]))]
     return Garment('tee', MAT['tee'], 0.0035, (-0.15, 0.72, -0.12), (0.15, 0.86, 0.13), hem, owners, 700, tau=0.01, outline=0.6)
 
 
@@ -590,7 +601,7 @@ SHORTS_HEM = 0.598
 
 def g_shorts():
     pelvis = ellipsoid((0, 0.745, 0.007), (0.109, 0.1, 0.085))
-    legs = [round_cone((s * 0.066, 0.7, 0.004), (s * 0.074, SHORTS_HEM - 0.01, 0.007), 0.061, 0.0635) for s, _ in SIDES]
+    legs = [round_cone((s * 0.064, 0.7, 0.004), (s * 0.0745, SHORTS_HEM - 0.03, 0.006), 0.0585, 0.0645) for s, _ in SIDES]
     holes = [round_cone((s * 0.071, 0.67, 0.006), (s * 0.074, 0.53, 0.007), 0.045, 0.0515) for s, _ in SIDES]
 
     def inseam(p):
@@ -602,7 +613,7 @@ def g_shorts():
         for q in legs:
             d = smin(d, q(p), 0.035)
         d = smax(d, -inseam(p), 0.01)
-        d = d + 0.0052 * creases(p, (17, 7, 17), 23) * smooth(0.8, 0.72, p[:, 1])
+        d = d + 0.0038 * creases(p, (17, 7, 17), 23) * smooth(0.8, 0.72, p[:, 1]) * smooth(0.605, 0.63, p[:, 1])
         d = smax(d, SHORTS_HEM - p[:, 1], 0.008)
         for q in holes:
             d = smax(d, -q(p), 0.007)
@@ -618,8 +629,8 @@ def g_shorts():
 # legs, socks, shoes, hands
 # --------------------------------------------------------------------------------
 
-SOCK_TOP = 0.205
-SHOE_X = 0.072
+SOCK_TOP = 0.226
+SHOE_X = 0.0735
 
 
 def g_legs():
@@ -628,64 +639,82 @@ def g_legs():
     for s, L in SIDES:
         x = s * HIP_JOINT[0]
         w = by_y([(0.11, 'foot' + L), (0.15, 'shin' + L), (kn - 0.03, 'shin' + L), (kn + 0.025, 'thigh' + L)])
-        thigh = round_cone((x, 0.68, 0.004), (x + s * 0.003, kn, 0.0), 0.04, 0.0275)
-        knee = ellipsoid((x + s * 0.003, kn + 0.004, -0.016), (0.022, 0.025, 0.014))
-        calf = round_cone((x + s * 0.003, kn - 0.004, 0.003), (x + s * 0.005, 0.31, 0.01), 0.0265, 0.028)
-        shin = round_cone((x + s * 0.005, 0.31, 0.009), (x + s * 0.006, 0.13, 0.002), 0.0275, 0.0195)
-        # the slouched sock: a looser tube round the ankle, scrunched in rolls
-        sock = round_cone((x + s * 0.006, 0.1, 0.004), (x + s * 0.006, SOCK_TOP - 0.012, 0.006), 0.034, 0.031)
-        rolls = [tilted_torus((x + s * 0.006, y, 0.005 + 0.001 * k), 0.031 - 0.001 * k, 0.0098, 1.0, (-0.22, 0.2, -0.12)[k]) for k, y in enumerate([0.15, 0.172, 0.194])]
-        prims.append((thigh, knee, calf, shin, sock, rolls))
-        owners += [(q, w) for q in (thigh, knee, calf, shin, sock)] + [(r, w) for r in rolls]
+        # long, slender and nearly straight, as on her sheet: the thigh
+        # narrowing into the knee, a slight calf behind, a fine ankle
+        leg = B.limb([(y, r, x + s * dx, z) for y, r, dx, z in [
+            (0.665, 0.037, 0.001, 0.004), (0.62, 0.038, 0.001, 0.003), (0.52, 0.0318, 0.002, -0.001), (kn, 0.0272, 0.003, -0.003), (0.385, 0.0262, 0.0035, 0.003),
+            (0.33, 0.0268, 0.0045, 0.0075), (0.27, 0.0245, 0.005, 0.0075), (0.2, 0.0202, 0.006, 0.004), (0.12, 0.019, 0.0065, 0.002)]])
+        knee = ellipsoid((x + s * 0.003, kn + 0.002, -0.0175), (0.0165, 0.021, 0.0135))
+        # the slouched sock: a loose tube round the ankle, scrunched down in
+        # two or three soft rolls, leaning over one another
+        sock = B.limb([(y, r, x + s * 0.006, z) for y, r, z in [(0.09, 0.03, 0.004), (0.15, 0.0345, 0.004), (0.185, 0.0345, 0.005), (SOCK_TOP - 0.01, 0.0315, 0.006), (SOCK_TOP, 0.028, 0.006)]])
+        prims.append((leg, knee, sock, x + s * 0.006))
+        owners += [(q, w) for q in (leg, knee, sock)]
 
     def field(p):
         out = np.full(len(p), 1.0)
-        for thigh, knee, calf, shin, sock, rolls in prims:
-            d = smin(smin(thigh(p), calf(p), 0.03), shin(p), 0.05)
-            d = smin(d, knee(p), 0.018)
-            d = smin(d, sock(p), 0.012)
-            for r in rolls:
-                d = smin(d, r(p), 0.006)
-            out = np.minimum(out, d)
+        for leg, knee, sock, x in prims:
+            d = smin(leg(p), knee(p), 0.016)
+            a = np.arctan2(p[:, 0] - x, p[:, 2] - 0.005)
+            y = p[:, 1] + 0.005 * np.sin(a + 0.8) + 0.0025 * np.sin(2 * a)
+            roll = np.sqrt(np.abs(np.sin(math.pi * (y - 0.147) / 0.0262)) + 0.02)
+            k = sock(p) + 0.0052 * (1 - roll) * smooth(0.13, 0.15, y)
+            k = smax(k, p[:, 1] - SOCK_TOP - 0.0025 * np.sin(a + 0.8), 0.006)
+            out = np.minimum(out, smin(d, k, 0.0025))
         return out
 
-    return Garment('legs', MAT['leg'], 0.0034, (-0.14, 0.06, -0.07), (0.14, 0.76, 0.07), field, owners, 2000, tau=0.012, outline=0.7)
+    g = Garment('legs', MAT['leg'], 0.003, (-0.14, 0.04, -0.075), (0.14, 0.79, 0.075), field, owners, 3000, tau=0.012, outline=0.62)
+    return g
 
 
-# Her trainers, as on her card: white and grey, grey round the toe and the
-# heel, a thick pale sole (not so thick as to look like bricks on her) notched
-# under the arch, on a thin dark tread; grey laces tied in a bow.
+# Her trainers, as on her sheet: chunky white trail shoes, a grey guard low
+# round the toe and another sweeping up over the heel, a thick pale sole cut
+# away in a notch under the arch, on a thin dark tread; grey laces in a bow.
+def guard_toe(z):
+    """How high the toe's guard stands: over the front of the toe, and down
+    along the sides to nothing at the ball of the foot."""
+    return np.interp(z, [-0.19, -0.165, -0.14, -0.11, -0.075, -0.045], [0.1, 0.098, 0.085, 0.069, 0.055, 0.044])
+
+
+def guard_heel(z):
+    """The heel's: low where it starts, sweeping up the back of the ankle."""
+    return np.interp(z, [-0.052, -0.02, 0.012, 0.036, 0.056, 0.08], [0.04, 0.058, 0.082, 0.108, 0.128, 0.134])
+
+
 def shoe_pattern():
     import shoes as K
 
-    cap = lambda y, z: z + 0.128 - 0.55 * (y - 0.05)
-    counter = lambda y, z: np.maximum(-(z - 0.012 + 0.45 * (y - 0.06)), y - 0.108 - 0.25 * z)
-
     def parts(k, u, y, z, out):
-        out = np.where(counter(y, z) < 0, K.PART['heel'], out)
-        return np.where(cap(y, z) < 0, K.PART['toe'], out)
+        out = np.where((y < guard_heel(z)) & (z > -0.05), K.PART['heel'], out)
+        return np.where((y < guard_toe(z)) & (z < -0.05), K.PART['toe'], out)
+
+    def edge(k, u, y, z):
+        # how far a point is over the edge of the guard nearest it
+        t, h = (y - guard_toe(z)) * 0.88, (y - guard_heel(z)) * 0.75
+        return np.where(z < -0.048, t, h)
 
     def carve(k, u, y, z):
-        return K.seam(cap(y, z), 0.0024) + K.seam(counter(y, z), 0.0024)
+        # (the guards lie over the upper, a hair proud of it)
+        return -0.0016 * smooth(0.0012, -0.0012, edge(k, u, y, z))
 
     return dict(
-        x=SHOE_X, toe=-0.18, heel=0.068, wide=0.97,
-        crown=[(-0.18, 0.066), (-0.158, 0.078), (-0.13, 0.081), (-0.105, 0.086), (-0.08, 0.098), (-0.055, 0.118), (-0.03, 0.136), (0.0, 0.125), (0.068, 0.095)], round=2.35,
-        ankle=dict(y=[0.03, 0.08, 0.11, 0.14, 0.2], rx=[0.038, 0.0365, 0.0365, 0.039, 0.04], rz=[0.047, 0.044, 0.043, 0.045, 0.046], cz=[0.021, 0.02, 0.015, 0.011, 0.011]),
-        top=[(-0.06, 0.146), (-0.034, 0.14), (0.0, 0.124), (0.028, 0.127), (0.056, 0.14)], hole=0.007, floor=0.09, pad=(0.0032, 0.01), blend=0.026,
-        sole=[(-0.18, 0.044), (-0.158, 0.037), (-0.12, 0.03), (-0.06, 0.03), (0.0, 0.036), (0.04, 0.039), (0.068, 0.043)],
-        ground=[(-0.18, 0.019), (-0.158, 0.008), (-0.13, 0.0005), (-0.11, 0.0), (-0.055, 0.0), (-0.034, 0.011), (-0.008, 0.011), (0.012, 0.0), (0.05, 0.0), (0.068, 0.007)],
-        proud=(0.0025, 0.006), line=(0.2, 0.0012), lugs=(0.04, 0.0035), edge=0.004,
-        tongue=(0.157, -0.041, 0.019, 0.004), lean=0.25,
-        stay={'at': (-0.112, 0.085), 'half': (0.0075, 0.014), 'wide': 0.012, 'proud': 0.0022},
-        laces=(4, 0.0026), bow=0.027, parts=parts, carve=carve, bend=(-0.088, 0.02),
+        x=SHOE_X, toe=-0.188, heel=0.076, wide=1.06,
+        crown=[(-0.188, 0.082), (-0.165, 0.095), (-0.138, 0.099), (-0.11, 0.104), (-0.084, 0.116), (-0.058, 0.135), (-0.03, 0.152), (0.0, 0.14), (0.076, 0.108)], round=2.5,
+        ankle=dict(y=[0.03, 0.09, 0.122, 0.15, 0.21], rx=[0.041, 0.039, 0.0385, 0.041, 0.042], rz=[0.05, 0.047, 0.0455, 0.047, 0.048], cz=[0.022, 0.021, 0.016, 0.012, 0.012]),
+        top=[(-0.06, 0.162), (-0.034, 0.157), (0.0, 0.142), (0.028, 0.145), (0.058, 0.158)], hole=0.007, floor=0.1, pad=(0.0036, 0.011), blend=0.026,
+        sole=[(-0.188, 0.06), (-0.165, 0.05), (-0.12, 0.0425), (-0.06, 0.041), (0.0, 0.045), (0.04, 0.049), (0.076, 0.055)],
+        ground=[(-0.188, 0.013), (-0.172, 0.005), (-0.152, 0.0003), (-0.12, 0.0), (-0.066, 0.0), (-0.0545, 0.0135), (-0.018, 0.0135), (-0.006, 0.0), (0.05, 0.0), (0.064, 0.002), (0.076, 0.009)],
+        proud=(0.0048, 0.0088), line=(0.17, 0.0012), lugs=(0.034, 0.003), edge=0.006,
+        tongue=(0.176, -0.043, 0.021, 0.0045), lean=0.25,
+        stay={'at': (-0.114, 0.103), 'half': (0.0085, 0.0155), 'wide': 0.0125, 'proud': 0.0022},
+        laces=(4, 0.003), bow=0.03, parts=parts, carve=carve, edge_at=edge, bend=(-0.09, 0.022),
     )
 
 
 def g_shoes():
     import shoes as K
 
-    return K.make_shoes(shoe_pattern(), MAT['shoe'], 0.002, 4200, 0.6, 'shoes')
+    return K.make_shoes(shoe_pattern(), MAT['shoe'], 0.002, 5600, 0.55, 'shoes')
 
 
 def g_hand(s, L):
@@ -715,45 +744,62 @@ def g_hand(s, L):
 
 def pack_prims():
     P = PACK
-    c = V(*P['c'])
-    body = round_box(c, P['half'], P['r'])
-    # the top is rounded over into the lid
-    lid = ellipsoid(c + V(0, P['half'][1] - 0.012, 0.0), (P['half'][0] - 0.004, 0.042, P['half'][2] + 0.002))
-    pocket = round_box(c + V(0, -0.055, P['half'][2] + 0.012), (0.075, 0.058, 0.018), 0.016)
-    bottle = round_cone(c + V(-P['half'][0] - 0.012, -0.11, 0.0), c + V(-P['half'][0] - 0.012, -0.02, 0.0), 0.03, 0.03)
-    handle = torus_axis(c + V(0, P['half'][1] + 0.03, -0.03), (0, 0, 1), 0.018, 0.0055)
-    return body, lid, pocket, bottle, handle
+    c, h = V(*P['c']), P['half']
+    body = round_box(c, h, P['r'])
+    # the top rounds over into the lid
+    lid = ellipsoid(c + V(0, h[1] - 0.014, 0.0), (h[0] - 0.003, 0.05, h[2] + 0.003))
+    # a deep pocket low on its back, its own box, and a flat panel over it
+    pocket = round_box(c + V(0, -0.066, h[2] + 0.014), (0.076, 0.053, 0.021), 0.014)
+    panel = round_box(c + V(0, 0.035, h[2] + 0.001), (0.078, 0.062, 0.0085), 0.0085)
+    # a mesh pocket on her left with a flask standing in it; a loop to carry
+    # it by
+    side = c + V(-h[0] - 0.014, -0.082, 0.004)
+    mesh = round_cone(side - V(0, 0.018, 0), side + V(0, 0.026, 0), 0.031, 0.0325)
+    flask = round_cone(side, side + V(0, 0.072, 0), 0.0255, 0.0255)
+    cap = round_box(side + V(0, 0.098, 0), (0.0185, 0.012, 0.0185), 0.008)
+    handle = torus_axis(c + V(0, h[1] + 0.03, -0.028), (0, 0.25, 1), 0.021, 0.0062)
+    return body, lid, pocket, panel, mesh, flask, cap, handle
+
+
+def pack_top():
+    """The line the lid closes along (rest height)."""
+    return PACK['c'][1] + PACK['half'][1] - 0.028
 
 
 def g_pack():
-    body, lid, pocket, bottle, handle = pack_prims()
-    top = PACK['c'][1] + PACK['half'][1] - 0.02
+    body, lid, pocket, panel, mesh, flask, cap, handle = pack_prims()
+    top = pack_top()
 
     def body_fn(p):
         # (cut level under the lid, so the opening shows when it lifts)
-        return smax(body(p), p[:, 1] - top, 0.01)
+        return smax(body(p), p[:, 1] - top, 0.004)
 
     bodyP = Prim(body_fn, body.lo, body.hi)
 
     def field(p):
-        d = smin(bodyP(p), pocket(p), 0.012)
-        d = smin(d, bottle(p), 0.014)
-        d = smin(d, lid(p), 0.01)
-        # (soft: the canvas slumps and creases, gathered along the zips)
-        d = d + 0.0024 * creases(p, (14, 8, 14), 61, width=0.6)
-        return smin(d, handle(p), 0.006)
+        # (the lid sits down over the body with a lip of its own)
+        d = np.minimum(bodyP(p), smax(lid(p), top - 0.004 - p[:, 1], 0.004) - 0.0022)
+        d = smin(d, panel(p), 0.004)
+        d = smin(d, pocket(p), 0.005)
+        m = smin(mesh(p), smin(flask(p), cap(p), 0.003), 0.0015)
+        m = smin(d, m, 0.004)
+        # (soft: the canvas slumps a little)
+        m = m + 0.0014 * creases(p, (12, 7, 12), 61, width=0.7)
+        return smin(m, handle(p), 0.005)
 
-    owners = [(bodyP, rigid('pack')), (pocket, rigid('pack')), (bottle, rigid('pack')), (lid, rigid('packLid')), (handle, rigid('packLid'))]
+    owners = [(q, rigid('pack')) for q in (bodyP, pocket, panel, mesh, flask, cap)] + [(lid, rigid('packLid')), (handle, rigid('packLid'))]
 
     def details(p, n, own):
-        # x: on the lid, y: on the front pocket, z: on the bottle pocket,
-        # w: on the body's top (the dark opening the lid covers)
-        open_ = own[:, 0] * smooth(top - 0.012, top - 0.002, p[:, 1])
-        return np.stack([own[:, 3] + own[:, 4], own[:, 1], own[:, 2], open_], 1)
+        # x: which part (0 the body, 1 the lid, 2 the pocket, 3 the panel, 4
+        # the mesh, 5 the flask, 6 its cap, 7 the handle); y: on the body's
+        # top (the dark opening the lid covers)
+        part = np.array([0, 2, 3, 4, 5, 6, 1, 7])[own.argmax(1)]
+        open_ = own[:, 0] * smooth(top - 0.006, top - 0.001, p[:, 1])
+        return np.stack([part.astype(float), open_, np.zeros(len(p)), np.zeros(len(p))], 1)
 
-    lo = V(*PACK['c']) - V(0.16, 0.16, 0.08)
-    hi = V(*PACK['c']) + V(0.13, 0.19, 0.1)
-    return Garment('pack', MAT['pack'], 0.003, lo, hi, field, owners, 2600, tau=0.008, details=details, outline=0.7)
+    lo = V(*PACK['c']) - V(0.17, 0.17, 0.08)
+    hi = V(*PACK['c']) + V(0.13, 0.22, 0.12)
+    return Garment('pack', MAT['pack'], 0.0028, lo, hi, field, owners, 4200, tau=0.0015, details=details, outline=0.62)
 
 
 def strap_path(s, prims):
@@ -830,33 +876,31 @@ def g_book():
     c, R = book_frame()
     h = BOOK['half']
     cover = round_box(c, h, 0.004, R)
-    # the spiral along its top edge
-    spiral = []
-    for k in range(9):
-        u = -h[0] + 0.012 + k * (2 * h[0] - 0.024) / 8
-        q = c + R @ V(u, -h[1] + 0.001, 0)
-        spiral.append(torus_axis(q, R @ V(1, 0, 0), 0.0075, 0.0018))
-
-    def field(p):
-        d = cover(p)
-        for q in spiral:
-            d = smin(d, q(p), 0.001)
-        return d
-
-    owners = [(cover, rigid('handR'))] + [(q, rigid('handR')) for q in spiral]
+    owners = [(cover, rigid('handR'))]
 
     def details(p, n, own):
         # the book's own coordinates: across, down (from its top edge), out of
         # the cover (+ front, - back); w: on the spiral
         q = (p - c) @ R
-        return np.stack([q[:, 0] / h[0], (q[:, 1] + h[1]) / (2 * h[1]), q[:, 2] / h[2], own[:, 1:].sum(1)], 1)
+        return np.stack([q[:, 0] / h[0], (q[:, 1] + h[1]) / (2 * h[1]), q[:, 2] / h[2], np.zeros(len(p))], 1)
 
-    def mats(p, n, own):
-        return np.where(own[:, 1:].sum(1) > 0.5, MAT['strap'], MAT['book'])
+    g = Garment('book', MAT['book'], 0.0026, c - 0.14, c + 0.14, cover, owners, 900, tau=0.004, details=details, outline=0.7)
+    # the wire along its top edge: rings through both covers, drawn as wire
+    import shoes as K
 
-    lo = c - 0.14
-    hi = c + 0.14
-    return Garment('book', MAT['book'], 0.0026, lo, hi, field, owners, 1100, tau=0.004, details=details, mats=mats, outline=0.8)
+    vs, ns, fs, k = [], [], [], 0
+    for i in range(11):
+        u = -h[0] + 0.01 + i * (2 * h[0] - 0.02) / 10
+        a = np.linspace(0.35, 2 * math.pi - 0.35, 13)
+        # (round the edge: from the front cover over the top to the back)
+        ring = np.array([c + R @ V(u + 0.0012 * math.sin(t), -h[1] - 0.0015 + 0.0085 * math.cos(t), 0.0118 * math.sin(t)) for t in a])
+        v, m, f = K.tube(ring, 0.00165, 5, 1.0, np.repeat((R @ V(1, 0, 0))[None], len(a), 0))
+        vs.append(v), ns.append(m), fs.append(f + k)
+        k += len(v)
+    det = np.zeros((k, 4))
+    det[:, 3] = 1
+    g.add = (np.concatenate(vs), np.concatenate(ns), np.concatenate(fs), det)
+    return g
 
 
 # --------------------------------------------------------------------------------
@@ -895,7 +939,7 @@ def build():
         cran=[[round(float(x), 5) for x in from_head(CRAN[0])], [round(HEAD_S * x, 5) for x in CRAN[1]]], hairThick=round(HEAD_S * HAIR_THICK, 5),
         cloth=hair_colliders(),
         pack=dict(c=list(PACK['c']), half=list(PACK['half']), pivot=list(PACK_PIVOT), lid=list(LID_PIVOT)),
-        sockTop=SOCK_TOP, shortsHem=SHORTS_HEM, shoeX=SHOE_X,
+        sockTop=SOCK_TOP, packTop=pack_top(), shortsHem=SHORTS_HEM, shoeX=SHOE_X,
         stripe=list(STRIPE), bunchU=BUNCH_U, kneeY=KNEE_Y, hem=SWEATER['hem'], book=BOOK['half'],
         hands=[HANDS['L'].rig(), HANDS['R'].rig()],
     )

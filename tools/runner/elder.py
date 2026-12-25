@@ -291,7 +291,9 @@ def g_head():
         ear = own[:, 10:14].sum(1)
         return np.concatenate([p, ear[:, None]], 1)
 
-    return Garment('head', MAT['face'], 0.0022, (-0.19, 1.48, -0.215), (0.19, 2.03, 0.16), field, owners, 3400, details=details, outline=0.6)
+    g = Garment('head', MAT['face'], 0.0022, (-0.19, 1.48, -0.215), (0.19, 2.03, 0.16), field, owners, 6000, details=details, outline=0.6)
+    g.grow = 2.4
+    return g
 
 
 def on_cran(theta, elev, lift=0.0):
@@ -354,9 +356,9 @@ def g_hair():
     # off the forehead, back over the crown
     for al in (-56, -40, -25, -9, 6, 21, 37, 54):
         p0 = 49 + 0.24 * abs(al) + J(2)
-        q = [over(al, p0, -0.002), over(al * 1.05 + J(3), p0 + 24, 0.0135), over(al * 1.05 + J(4), p0 + 62, 0.013), over(al * 0.95 + J(5), p0 + 98, 0.0155)]
+        q = [over(al, p0 - 5, -0.007), over(al * 1.05 + J(3), p0 + 24, 0.0135), over(al * 1.05 + J(4), p0 + 62, 0.013), over(al * 0.95 + J(5), p0 + 98, 0.0155)]
         tip = q[-1] + V(q[-1][0] * 0.12 + J(0.006), -0.032, 0.012 + rnd.uniform(0, 0.012))
-        back.append(stroke(q + [tip], [0.009, 0.0165, 0.0185, 0.0145, 0.0015]))
+        back.append(stroke(q + [tip], [0.0045, 0.0165, 0.0185, 0.0145, 0.0022]))
     # down the back of the head to his collar
     for ph0, als, fall, r0 in [(106, (-62, -44, -27, -9, 9, 27, 44, 62), 0.098, 0.0185), (150, (-58, -37, -18, 0, 18, 37, 58), 0.088, 0.0165)]:
         for al in als:
@@ -452,14 +454,15 @@ def g_beard():
             c = V(math.sin(th) * 0.084 + w, 1.735 - 0.01 * row + J(0.006), -0.05 - math.cos(th) * 0.058)
             if c[1] > b[1] - 0.015:
                 c[1] = b[1] - 0.02
-            d = V(c[0] * 0.9 - w * 1.6, c[1] - 0.038, c[2] - 0.004)
-            e = V(c[0] * 0.8 + w, d[1] - 0.032 - rnd.uniform(0, 0.02), d[2] - 0.004)
-            locks.append(stroke([a, b, c, d, e], [r0 * k for k in (0.55, 1.0, 1.05, 0.72, 0.09)]))
+            # (on down over the long beard's roots, tucking into it)
+            d = V(c[0] * 0.92 - w * 1.8, c[1] - 0.05, c[2] - 0.002)
+            e = V(c[0] * 0.8 + w * 1.4, d[1] - 0.06 - rnd.uniform(0, 0.035), d[2] + 0.008)
+            locks.append(stroke([a, b, c, d, e], [r0 * k for k in (0.55, 1.0, 1.05, 0.8, 0.14)]))
     # the moustache
     stache = []
     for s, _ in SIDES:
-        stache.append(stroke([V(s * 0.004, 1.803, -0.128), V(s * 0.022, 1.79, -0.137), V(s * 0.043, 1.757, -0.129), V(s * 0.05, 1.712, -0.122), V(s * 0.043, 1.672, -0.121)], [0.0125, 0.0165, 0.015, 0.0105, 0.0012]))
-        stache.append(stroke([V(s * 0.003, 1.796, -0.124), V(s * 0.014, 1.77, -0.133), V(s * 0.019, 1.732, -0.13), V(s * 0.011, 1.69, -0.126)], [0.0125, 0.0145, 0.012, 0.0012]))
+        stache.append(stroke([V(s * 0.004, 1.803, -0.128), V(s * 0.022, 1.79, -0.137), V(s * 0.043, 1.757, -0.129), V(s * 0.054, 1.7, -0.126), V(s * 0.044, 1.625, -0.122)], [0.0125, 0.0165, 0.0155, 0.0125, 0.0018]))
+        stache.append(stroke([V(s * 0.003, 1.796, -0.124), V(s * 0.014, 1.77, -0.133), V(s * 0.022, 1.73, -0.132), V(s * 0.013, 1.665, -0.128)], [0.0125, 0.0145, 0.0125, 0.0018]))
 
     def field(p):
         d = smin(mass(p), chinful(p), 0.02)
@@ -469,7 +472,7 @@ def g_beard():
 
     head = rigid('head')
     owners = [(mass, head), (chinful, head)] + [(q, head) for q in locks + stache]
-    return Garment('beard', MAT['hair'], 0.002, (-0.16, 1.6, -0.19), (0.16, 1.93, 0.11), field, owners, 3000, tau=0.005, details=B.hair_details(locks + stache, 2, (0, 1.79, 0.0), 0.1), outline=0.6)
+    return Garment('beard', MAT['hair'], 0.002, (-0.16, 1.52, -0.19), (0.16, 1.93, 0.11), field, owners, 4000, tau=0.005, details=B.hair_details(locks + stache, 2, (0, 1.79, 0.0), 0.1), outline=0.6)
 
 
 GLASSES = dict(y=1.862, z=-0.132, half=(0.0345, 0.0245), r=0.0036, gap=0.0175, tilt=0.12)
@@ -594,7 +597,7 @@ def g_robe():
         y = p[:, 1]
         t = robe_body(p, prims)
         # loose cloth: soft long folds hanging down the front and back
-        t = t + (0.006 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.1 + 0.25 * np.sin(y * 9)) + 0.0055 * creases(p, (14, 4, 14), 5)) * smooth(1.52, 1.25, y)
+        t = t + (0.006 * pipes(np.arctan2(p[:, 0], p[:, 2]) * 2.1 + 0.25 * np.sin(y * 9)) + 0.003 * creases(p, (9, 2.2, 9), 5)) * smooth(1.52, 1.25, y)
         # the under-robe lies a touch below the outer robe's open edges
         t = t + 0.005 * smooth(0.004, -0.004, vneck(p))
         t = smax(t, SKIRT_TOP - y, 0.01)
@@ -603,15 +606,15 @@ def g_robe():
         for sl in sleeves:
             u = (p - sl['S']) @ sl['d']
             # (creased where the sleeve gathers at the elbow)
-            gather = 0.007 * creases(p, (11, 19, 11), 27, lean=0.8) * smooth(0.18, 0.3, u) * smooth(0.46, 0.36, u)
+            gather = 0.006 * creases(p, (9, 13, 9), 27, lean=0.8) * smooth(0.18, 0.3, u) * smooth(0.46, 0.36, u)
             up = sl['upper'](p) + gather
-            bell = sl['bell'](p) + gather + (0.008 * creases(p, (15, 4, 15), 17) - 0.007) * smooth(0.36, 0.5, u)
+            bell = sl['bell'](p) + gather + (0.0065 * creases(p, (10, 2.4, 10), 17) - 0.007) * smooth(0.36, 0.5, u)
             # the bell is a shell, open at its end
             shell = smax(bell, -(bell + BELL['shell']), 0.004)
             shell = smax(shell, bell_end(p, sl), 0.006)
             s = smin(up, shell, 0.03)
             t = smin(t, s, 0.045)
-            cape = sl['cape'](p) + 0.008 * creases(p, (17, 4, 17), 37) * smooth(0.02, 0.16, u)
+            cape = sl['cape'](p) + 0.0065 * creases(p, (11, 2.6, 11), 37) * smooth(0.02, 0.16, u)
             t = smin(t, smax(smax(cape, -(cape + BELL['shell']), 0.004), cape_end(p, sl), 0.005), 0.012)
         return t
 
@@ -709,7 +712,7 @@ def g_sash():
     def band_fn(p):
         q = (p - c) @ Rm
         rho = np.sqrt((q[:, 0] / 0.145) ** 2 + (q[:, 2] / 0.124) ** 2) * 0.13
-        d = np.sqrt((rho - 0.13) ** 2 + (q[:, 1] / 1.9) ** 2) - 0.012
+        d = np.sqrt((rho - 0.13) ** 2 + ((q[:, 1] + 0.012) / 2.9) ** 2) - 0.0115
         return d
 
     band = Prim(band_fn, c - V(0.17, 0.08, 0.15), c + V(0.17, 0.08, 0.15))

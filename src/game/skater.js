@@ -232,6 +232,10 @@ const TAIL = { heavy: 1.5, side: 0.45, lift: 0.4, lag: 11, keepTie: 0.95, keepTi
 // too: thick braids, they swing with her jolts, they don't fly up on end.
 const FRAMERS = { heavy: 1.25, side: 0.5, lift: 0.35 };
 
+// How much of her head's own moving about each carries every braid along with
+// it, up and down and across (the rest they lag behind by).
+const CARRY = { up: 0.78, side: 0.3 };
+
 // Her hands: loose and open as she rides, flung wide through her flips,
 // the front one hooked round the board's rail when she ducks, and both
 // slipped flat into her pockets when she stands about (see handsStep).
@@ -1739,10 +1743,17 @@ export class Skater extends Player {
         const tl = B.tail;
         const bx = tl ? tgx : gx * FRAMERS.side, bz = tl ? tgz : gz * FRAMERS.side;
         const gy = gy0 * B.heavy + (tl ? tgyA : gyA * FRAMERS.lift);
+        // (they go up and down with her head for the most part, as she drops
+        // to push and springs up out of it, rather than being left behind in
+        // the air to stand up on end)
+        const cy = (CARRY.up * (B.tgt[0].y - B.tgt0[0].y)) / steps;
+        const cx = (CARRY.side * (B.tgt[0].x - B.tgt0[0].x)) / steps, cz = (CARRY.side * (B.tgt[0].z - B.tgt0[0].z)) / steps;
         // (the braid's own clock: its flutter runs down it as a wave)
         const tb = ts * B.freq + B.seed * 17;
         for (let k = 1; k < n; k++) {
           const p = B.p[k], q = B.q[k];
+          p.x += cx, p.y += cy, p.z += cz;
+          q.x += cx, q.y += cy, q.z += cz;
           const vx = ((p.x - q.x) * scale) / h, vy = ((p.y - q.y) * scale) / h, vz = ((p.z - q.z) * scale) / h;
           // fluttering in the wind, more toward the tip, each braid in its
           // own time and to its own degree

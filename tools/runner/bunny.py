@@ -547,9 +547,11 @@ def shirt_body(p, prims):
 def g_shirt():
     prims = shirt_prims()
     chest, belly, yoke, sleeves = prims
-    collar = torus_axis((0, 0.771, 0.008), (0, 1, 0.18), 0.042, 0.0088)
+    # (its stand hugs the back and sides of his neck and opens at the front)
+    ring = torus_axis((0, 0.772, 0.008), (0, 1, 0.2), 0.0405, 0.0075)
+    collar = Prim(lambda p: smax(ring(p), -0.03 - p[:, 2] - 0.6 * np.abs(p[:, 0]), 0.004), ring.lo, ring.hi)
     # the pointed collar's two flaps, lying open on his chest
-    flaps = [plate([V(s * 0.006, 0.776, -0.044), V(s * 0.047, 0.782, -0.027), V(s * 0.031, 0.729, -0.07)], 0.0022, 0.0035) for s, _ in SIDES]
+    flaps = [plate([V(s * 0.004, 0.768, -0.052), V(s * 0.052, 0.786, -0.018), V(s * 0.043, 0.722, -0.077)], 0.0026, 0.0038) for s, _ in SIDES]
     neckhole = round_cone((0, 0.735, 0.01), (0, 0.86, 0.005), 0.034, 0.034)
 
     def field(p):
@@ -636,7 +638,7 @@ def trousers_field(p, prims, ripple=True):
             c1 = T['cuff'][2]
             d = d + 0.0085 * pipes(a * 1.6 + 0.2 * np.sin(a * 2 + s) + y * 2) * smooth(c1 - 0.004, c1 + 0.012, y) * smooth(c1 + 0.1, c1 + 0.02, y)
             # and slack folds over the balloon
-            d = d + 0.0085 * creases(p + V(0, 0, 0.3 * s), (12, 3.0, 12), 21) * smooth(c1 + 0.02, c1 + 0.08, y) * smooth(0.5, 0.42, y)
+            d = d + 0.0042 * creases(p + V(0, 0, 0.3 * s), (9, 2.4, 9), 21) * smooth(c1 + 0.02, c1 + 0.08, y) * smooth(0.5, 0.42, y)
         d = smin(d, cuff(p), 0.012)
         sides.append(d)
     legsd = np.minimum(sides[0], sides[1])
