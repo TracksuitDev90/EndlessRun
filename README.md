@@ -1791,7 +1791,7 @@ Append to the URL:
   doors swinging, foliage swaying, wings and book covers flapping, drifting
   props and the curved-world bend are all done in the vertex shader from
   distance and time — no per-object CPU updates.
-- **A fox for five draw calls.** Sorrel is one skinned mesh (~15k
+- **A fox for five draw calls.** Sorrel is one skinned mesh (~25k
   triangles), its ink hull, a layer of fur, and her shadow (the mesh drawn
   once more into it, and the plane it's laid on): the fur is
   four copies of the furred part of her surface in one buffer (~49k
@@ -1799,13 +1799,13 @@ Append to the URL:
   gallop, legs, tail, ears and mind take about 0.05 ms a frame; nothing she
   does allocates.
 - **One skinned runner and a cape.** The wayfarer is a single skinned mesh
-  and the cape one more, each with its ink hull — four draw calls, ~36k sculpted triangles plus ~9k for the cape. Legs are placed by IK, the body
+  and the cape one more, each with its ink hull — four draw calls, ~55k sculpted triangles plus ~9k for the cape. Legs are placed by IK, the body
   rides on spring follow-through, the cape is a 19×19 cloth simulation whose
   surface the GPU rebuilds from a 19×19 texture of particle positions (the
   only thing uploaded per frame), and the curls and hip pouch are springs;
   animation and simulation together take about half a millisecond on a
   desktop (see [The runners](#the-runners)). The explorer is the same four
-  draw calls (her body, ~41k triangles, and her hair: a 15×10 cloth), costs
+  draw calls (her body, ~72k triangles, and her hair: a 15×10 cloth), costs
   about half as much to simulate, and adds two draw calls for each thing
   flying out of her backpack while it's in the air (at most six). Each
   adds one more for dust while there's any in the air (his boots' puffs, her
@@ -1913,20 +1913,19 @@ Append to the URL:
   ran the game fast for a quarter of a second after every dropped frame).
   Jumps and lane changes are integrated exactly, so they follow the same
   path at any frame rate.
-- **Adaptive resolution** (`src/core/quality.js`). Renders at up to 2× device
-  pixels; averaged over ~1.5 s, frames slower than ~50 fps — or more than
-  one frame in ten dropped (a 60 Hz phone dropping a frame every half second
-  averages 55 fps and stutters all the while) — step it down a notch (0.25),
-  and on a fast screen with room to spare it steps up once. If stepping down
-  doesn't make frames any quicker or drop fewer (the browser holding the
-  rate down, or a bottleneck that isn't pixels) the resolution is put back.
-  It never changes the frame rate. It goes down to one pixel per CSS pixel,
-  and one notch under (0.75) only for a device still too slow there — and,
-  like every step down, only if it really makes frames quicker. What it
-  settles on is remembered on the device; the next session starts a notch
-  above it. A first visit on a GPU known to be slow (`gpuClass`: older Mali
-  and Adreno, PowerVR, software renderers) starts at one pixel per CSS
-  pixel, rather than spending its first run stuttering its way down. Resizes happen at most
+- **Sharpness first** (`src/core/quality.js`, `CONFIG.sharp`). The picture is
+  drawn at the screen's own pixels as far as the phone can carry it, and never
+  under a floor of 1.5 device pixels per CSS pixel (or the screen's own, where
+  it has fewer): below that everything looks out of focus, which is worse than
+  a dropped frame. How sharp it starts, and how sharp it may get, go by the
+  GPU (`high`, `mid`, `low`). Frames too slow for a good while step it down a
+  notch - kept only if it really made them quicker - and it climbs back as
+  soon as there's room, on the title screen first, so a phone that got hot or
+  busy for a moment doesn't stay soft for the rest of the run. Only a
+  resolution that held up is remembered on the device, never a low point.
+  `node tools/perf/quality.js` plays phones of every kind through it (fast,
+  slow, hot, hitching, odd screens) and checks where each ends up.
+  Resizes happen at most
   once a frame, only when the size really changed, in a single reallocation
   (`setDrawingBufferSize`), and always at the top of a frame before it's
   drawn — resizing a canvas clears it, and one resized after the frame was
@@ -1934,12 +1933,11 @@ Append to the URL:
   changed). The splash's copy of the frame is allocated under the loading
   screen, not the instant the first one hits; the score's digits are
   redrawn twenty times a second, not every frame.
-- **No strobing at speed.** At 28 m/s the road moves further in a frame than
-  its cobbles or slates are deep, and a crisp line across the road seems to
-  strobe or crawl backwards; the ground's lines across the run are smeared
-  over half the frame's travel (as a camera's shutter would) and the forest's
-  grass softens, so they read as speed instead. `CONFIG.motionBlur` sets the
-  shutter (0 turns it off).
+- **Crisp at speed.** The road used to be smeared along the run, as a camera's
+  shutter would, so its cross-lines wouldn't seem to strobe or crawl backwards
+  at 28 m/s; it read as the whole world going out of focus the faster you ran,
+  so it's off. `CONFIG.motionBlur` sets the shutter (0, off; 0.5 is what it
+  was). The forest's grass still softens a little.
 
 ## Loading
 
@@ -2282,7 +2280,7 @@ back up out of it onto her toes — a little stretch, chin up, arms flicking up
 and out — then a smaller dip and a smaller bounce as it rings out.
 
 Her simulation costs about half his per frame (the hair grid is smaller than
-the cape's); her mesh is about 41k triangles to his 36k (her hands
+the cape's); her mesh is about 72k triangles to his 55k (her hands
 alone, fingers and all, about 7k).
 
 To change a runner, edit their script and regenerate (about 15, 35, 65, 85,
@@ -2341,6 +2339,11 @@ bytes) and one shader uses them for everyone.
   capes, robes, Wren's hair, Alder's beard — are still real cloth
   simulations.
 
+And they're shaded as the reference sheets are painted: one clean light and one
+clean shadow with a crisp edge between them, a drawn line down in the creases,
+no grain. The ink (an inverted hull) thins where it runs down into a fold and
+round a point, as a brush's line would.
+
 Folds are sculpted, not painted: `creases` (wandering folds) and `pipes`
 (regular ones) in `build.py` push valleys into a garment's field where the
 cloth would bunch. Hair is sculpted lock by lock (`curl`, `lock_coords`), each
@@ -2359,7 +2362,12 @@ blocks out a figure: each garment (head, hair, puffer, shorts, legs, boots,
 hands, hood and collar, pouch) is one signed-distance field made of volumes blended
 smoothly into each other, so shoulders flow into the sleeves, limbs taper and
 the shorts wrap the hips. The fields are polygonised (marching cubes),
-simplified, and given exact smooth normals from the field; skin weights come
+simplified, then **refined** (`refine`): every edge that strays from the
+surface, or turns too sharply along its length, is split and settled back onto
+it, the worst first, up to a budget (`GROW`, 1.6 times what it was simplified
+to; `g.grow` for one garment's own). So triangles go where the shape turns - a
+calf, a curl, the toe of a shoe - and an outline is a curve rather than a
+string of corners. It's given exact smooth normals from the field; skin weights come
 from which volume "owns" each point of the surface, so the mesh bends where the
 shapes blend. Proportions follow the reference illustration: about six heads
 tall (the head and hair are sculpted in their own space and placed scaled,
@@ -2571,10 +2579,11 @@ drooping down into it. The rest is a sheet, 11×16, rooted along the underside o
 inside the sculpted beard, its rows under the chin leashed to the head and
 the rest free, kept off his chest, belly, arms and legs by their own
 volumes. It swells out wider than his face below the chin into a full spade
-and draws in to a point; the GPU draws it as a slab fullest right under the
-chin (about eleven centimetres deep there) and rounded across, thinning
-toward the tips, in wavy clumps with strands down them, its sides broken
-into tufts and its end parting into seven pointed locks of uneven length.
+and draws in to a point. What's drawn is locks of hair laid along that sheet
+(`lockGeometry` in `kit.js`): seventeen of them in three layers, each a closed
+tapering strand with its own ink line, waving from side to side and over one
+another down to a point of its own. Only the sheet is simulated and uploaded;
+the vertex shader hangs the locks on it.
 It's light and answers every push: it streams back in the headwind, swings
 out across a lane change, sways in the breeze when he stands; at the top of
 a jump it flops up (a push up through its lower half, and the air under it
@@ -2597,7 +2606,9 @@ cape: heavy wool and full of it — hung out from a wide waist, kept further
 off him than the under-robe is so it hangs over it, flaring well out at its
 hem in deep folds, sweeping lower behind (low on his shins) than at its open
 edges, its lining sea-green and turned back down those edges in a broad
-facing, its hem ragged in long uneven points. And it's thick: the slab the
+facing, its hem hanging in long uneven points like a handkerchief's (the cloth
+itself is shaped to them, `ELDER_HEM` in `shaders.js`, so its edge is closed
+and inked like any other). And it's thick: the slab the
 GPU draws through it swells toward its open edges and its hem, where it's
 turned back, so it never reads paper thin as it swings open. It catches the
 air as he goes and billows out behind him, heavier than the beard — it
@@ -2703,7 +2714,7 @@ Through Hell's drain his robe and his orange spectacles keep their colour.
 His simulation costs the most of the runners per frame (three sheets - the
 beard larger than Wren's hair, the robe's skirt and the under-robe's; the
 arms' solves are a handful of vector sums), still well under a millisecond;
-his mesh is about 38k triangles.
+his mesh is about 66k triangles.
 
 ### The bunny
 
@@ -2858,7 +2869,7 @@ each stride and flicking up as he springs; the satchel hangs from its strap
 on his hip, bouncing with every stride, swinging out with a lane change and
 flying up through a jump. On the Gallery's sand he leaves a rabbit's print —
 a long sole and three round toes. He's small enough that the fox doesn't ride
-on his shoulder or shoot through his legs (`small`). His mesh is about 28k
+on his shoulder or shoot through his legs (`small`). His mesh is about 47k
 triangles; his simulation costs a handful of springs.
 
 ### The skater
@@ -3044,7 +3055,7 @@ she goes (`uFlutter`). Her hoops swing on the shared hair springs. On the
 Gallery's sand her wheels roll two thin tracks behind her, and where she
 plants her foot to push, a print. The fox rides on her shoulder but doesn't
 shoot through her legs (`onBoard`: there's a board between them). Her mesh is
-about 44k triangles, a ninth of them the braids; her simulation costs a
+about 70k triangles, a ninth of them the braids; her simulation costs a
 little less than the elder's per frame.
 
 **She plays with her board.** Every so often (six to thirteen seconds of
@@ -3232,7 +3243,7 @@ hakama, his seat, his back, the kimono's skirt, the scabbard and the road;
 the bones follow. His ears swing on the shared springs, twitch now and then
 and lie back in a dash or a jump. In the Gallery's sand he leaves a big cat's
 pugmark — a broad, three-lobed pad and four oval toes, no claws. With the fox
-riding on his shoulder, the arm under her stays down. His mesh is about 49k
+riding on his shoulder, the arm under her stays down. His mesh is about 75k
 triangles; his simulation costs less per frame than the skater's.
 
 ### The ghost detective
@@ -3343,7 +3354,7 @@ his tail's tip and the hair at his nape - a strand drawn out of him for a
 moment, then let go to drift, curl and fade (none mid-flourish, where they'd
 only scribble circles).
 
-His mesh is about 55k triangles; the low-gravity thruster's vapour comes off
+His mesh is about 85k triangles; the low-gravity thruster's vapour comes off
 his hands as everyone's does. To work on him, `SPECTER_CACHE=<dir>
 python3 tools/runner/specter.py` keeps each garment's mesh and uses it
 again (`REBUILD=hair,hat` meshes those afresh); `?runner=specter` in the
@@ -4487,7 +4498,8 @@ tools/runner/hands.py         the human runners' hands - palm, knuckles, three
                               bones a finger - sculpted in any shape (round a
                               stick, on a book) and boned for hands.js; used
                               by build.py, explorer.py, elder.py, skater.py
-tools/runner/view.html        a runner turned round like their reference sheet
+tools/runner/view.html        a runner turned round like their reference sheet,
+                              or as a film strip (`&strip=12&step=0.06`)
 tools/runner/fox.html         the fox turned round, posed, or as a film strip
 tools/runner/dragon.html      the dragon turned round, posed, flying, or as a
                               film strip
@@ -4505,6 +4517,8 @@ tools/runner/knot.html        Knotling turned round, rolling, jumping, sliding,
 tools/companion/audit.js      plays the game unseen, checking the companion
                               never touches an obstacle (and that one who
                               flies keeps out of your way)
+tools/perf/quality.js         the adaptive resolution tried on phones of every
+                              kind: none may end up blurred, or stay so
 tools/perf/bench.js           the performance bench, headless: every world's
                               steady state, every doorway's run-up, a long run
                               through all thirteen (every frame's main-thread

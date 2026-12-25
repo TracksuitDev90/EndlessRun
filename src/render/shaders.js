@@ -3203,6 +3203,28 @@ void main() {
 // smooth garment coordinates (aD), so it stays crisp at any distance. The ink
 // hull is thin and takes a dark shade of the local colour.
 // ---------------------------------------------------------------------------
+// Where the hems of the elder's skirts hang to (0..1 down the cloth; x across
+// it): in long uneven points like a handkerchief's, the under-robe's (14)
+// shallower than the robe's. Used to shape the cloth, and to draw its edge.
+const ELDER_HEM = /* glsl */ `
+float hemHash(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  p *= p + p;
+  return fract(p);
+}
+float elderHem(float m, float x) {
+  bool under = m > 13.5;
+  float n = under ? 6.0 : 5.0, deep = under ? 0.075 : 0.17;
+  float k = x * n + 0.3;
+  float i = floor(k), h = hemHash(i + floor(m + 0.5));
+  // (each point leans its own way: a long edge and a short one)
+  float peak = 0.3 + 0.4 * h, f = fract(k);
+  float a = f < peak ? 1.0 - f / peak : (f - peak) / (1.0 - peak);
+  float b = mix(hemHash(i + 0.5), hemHash(i + (f < peak ? -0.5 : 1.5)), a);
+  return 1.0 - 0.3 * deep * b - deep * a;
+}
+`;
 const VS_CHAR = COMMON + /* glsl */ `
 #include <skinning_pars_vertex>
 attribute vec4 aD;
@@ -3304,6 +3326,9 @@ void capeSurface(vec2 g, out vec3 P, out vec3 Tu, out vec3 Tv, out float fold) {
 vec3 safeNormalize(vec3 v) {
   return v * inversesqrt(max(dot(v, v), 1e-12));
 }
+#ifdef ELDER
+${ELDER_HEM}
+#endif
 #endif
 varying vec3 vColor;
 varying vec3 vNormal;
@@ -3365,7 +3390,14 @@ void main() {
   #ifdef CAPE
     vec3 P, Tu, Tv;
     float fold;
-    capeSurface(aCape.xy, P, Tu, Tv, fold);
+    #ifdef ELDER
+      vec3 lockN = vec3(0.0);
+      // (the skirts' hems hang in points: the cloth itself is cut to them)
+      float hem = uCapeGrid.w > 0.5 ? 1.0 : elderHem(aMat, aCape.x / (uCapeGrid.x - 1.0));
+      capeSurface(vec2(aCape.x, aCape.y * hem), P, Tu, Tv, fold);
+    #else
+      capeSurface(aCape.xy, P, Tu, Tv, fold);
+    #endif
     vec3 nC = safeNormalize(cross(Tv, Tu));
     float side = aCape.z;
     // > 0 in the valleys of its folds and waves as seen from this side
@@ -3392,18 +3424,20 @@ void main() {
       }
     #elif defined(ELDER)
       if (uCapeGrid.w > 0.5) {
-        // the long beard (w: a hair sheet): the inside on the simulated
-        // surface, the outside standing off it - full under the chin,
-        // thinning to the tips, in wavy clumps
-        float gv = aCape.y / (uCapeGrid.y - 1.0);
-        float gu = aCape.x / (uCapeGrid.x - 1.0);
-        // (fullest right under the chin, and rounded across: thickest down
-        // its middle, thinner at its sides)
-        // (each lock rounded, standing out from its neighbours: elderLock)
-        float lk = gu * 7.0 + (0.42 * sin(gv * 17.0 + gu * 5.0) + 0.16 * sin(gv * 41.0)) * smoothstep(0.05, 0.3, gv);
-        float th = uCapeGrid.z * mix(2.3, 0.45, pow(smoothstep(0.0, 1.0, gv), 0.65)) * (0.5 + 0.7 * sqrt(abs(sin(3.14159 * lk)))) * (0.55 + 0.45 * sin(3.1416 * clamp(gu, 0.0, 1.0)));
-        lp = P + nC * (th * (side + 1.0));
-        nC = safeNormalize(nC - normalize(Tu) * (side * 0.6 * cos(3.14159 * fract(lk)) * smoothstep(0.0, 0.2, gv)));
+        // the long beard: locks of hair laid along the sheet (lockGeometry;
+        // aCape: x, y the line it runs along, z how far to the side of it, w
+        // how far off the sheet; aEdge half its width and depth; aD: x round
+        // it, w how steeply it's crossing to the side)
+        // (the beard's columns run round the front of him, so its outside is
+        // the other way from a cape's)
+        nC = -nC;
+        vec3 t0 = safeNormalize(Tv), l0 = safeNormalize(cross(nC, t0));
+        vec3 run = safeNormalize(t0 + l0 * aD.w);
+        vec3 across = safeNormalize(cross(nC, run));
+        float th = aD.x * 6.28318;
+        lp = P + nC * (aCape.w + aEdge.y * sin(th)) + l0 * aCape.z + across * (aEdge.x * cos(th));
+        lockN = safeNormalize(nC * (sin(th) * aEdge.x) + across * (cos(th) * aEdge.y));
+        vFx = vec3(0.0);
       } else {
         // the robe's skirts: heavy wool, thicker still along their free
         // edges and their hems, where they're turned back and faced (so they
@@ -3420,7 +3454,7 @@ void main() {
         vFx.x -= side * 2.8 * sin(ph) * smoothstep(0.0, 0.3, gv);
         float slope = am * cos(ph) * (44.0 + 21.0 * cos(gu * 15.0)) / (uCapeGrid.x - 1.0);
         nC = safeNormalize(nC - Tu * (slope / max(dot(Tu, Tu), 1e-8)));
-        lp = P + nC * (side * uCapeGrid.z * (1.0 + 1.5 * rim));
+        lp = P + nC * (side * uCapeGrid.z * (0.8 + 0.7 * rim));
       }
     #else
       {
@@ -3440,6 +3474,15 @@ void main() {
     ln = aCape.w > 1.5 ? e : nC * side;
     #ifdef OUTLINE
       lo = (aCape.w > 0.5 ? safeNormalize(nC * side + e) : nC * side) * 0.6;
+    #endif
+    #ifdef ELDER
+      if (uCapeGrid.w > 0.5) {
+        ln = lockN;
+        #ifdef OUTLINE
+          // (finer than round the rest of him, and to nothing at its point)
+          lo = lockN * (0.42 * smoothstep(0.0, 0.008, aEdge.x));
+        #endif
+      }
     #endif
   #endif
   #ifdef SHELL
@@ -3471,12 +3514,28 @@ void main() {
       wp += sw - nw * (min(dot(sw, nw), 0.0) * 0.8 / max(dot(nw, nw), 1e-4));
     }
   #endif
+  #if defined(ELDER)
+    // (drawn a little behind where they are: his robe always covers the
+    // under-robe where the two brush together, and that covers his legs)
+    {
+      float back = (aMat > 13.5 && aMat < 14.5) ? 0.09 : (aMat > 4.5 && aMat < 5.5) ? 0.12 : 0.0;
+      vec3 sight = wp - uCamPos;
+      wp += sight * (back / length(sight));
+    }
+  #endif
   vPos = wp;
   #ifdef OUTLINE
     float w = length(lo);
     if (w > 0.0001) {
       float dist = length(wp - uCamPos);
       float ow = w * uOutline * (1.0 + dist * 0.011);
+      #ifdef SHADED
+        // (the line thins as it runs down into a fold, as a brush's would -
+        // and so never comes out through the fold's other side)
+        ow *= 1.0 - 0.92 * smoothstep(0.06, 0.4, 1.0 - 2.0 * aShade.y);
+        // (and as it runs out round a point: the tip of a lock, a leaf)
+        ow *= 1.0 - 0.5 * smoothstep(0.7, 1.0, 2.0 * aShade.y - 1.0);
+      #endif
       #if defined(SHADED) && defined(FURRED)
         // (round fur the ink stands just past its roots and behind it, never
         // in among it: its tips show ragged against the line)
@@ -3497,6 +3556,9 @@ void main() {
   #endif
   vRest = position;
   vD = aD;
+  #if defined(ELDER) && defined(CAPE)
+    vD.y *= hem;
+  #endif
   vMat = aMat;
   #ifdef SHADED
     vShade = vec2(aShade.x, aShade.y * 2.0 - 1.0);
@@ -4745,38 +4807,7 @@ float elderNoise(vec3 p) {
   float b = mix(mix(elderHash(i + vec3(0, 0, 1)), elderHash(i + vec3(1, 0, 1)), f.x), mix(elderHash(i + vec3(0, 1, 1)), elderHash(i + vec3(1, 1, 1)), f.x), f.y);
   return mix(a, b, f.z);
 }
-// Which of the long beard's locks a point is on: they wave down its length,
-// winding across it (d: x across the sheet, y down it).
-float elderLock(vec2 d) {
-  return d.x * 7.0 + (0.42 * sin(d.y * 17.0 + d.x * 5.0) + 0.16 * sin(d.y * 41.0)) * smoothstep(0.05, 0.3, d.y);
-}
-// The long beard parts into pointed, wavy locks toward its end; the robe's
-// hem is worn ragged, hanging in long uneven points like a torn
-// handkerchief's, the under-robe's a little: > 0 past an edge (d.x across
-// the sheet, d.y down it).
-float elderCut(int m, vec4 d) {
-  if (m == 13) {
-    float k = elderLock(d.xy);
-    float h = hairHash(floor(k) + 2.3);
-    float x = abs(fract(k) - 0.5) * 2.0;
-    float cut = d.y - (0.995 - 0.2 * h * step(0.12, abs(d.x - 0.5)) - (0.24 + 0.12 * fract(h * 7.31)) * pow(x, 1.2));
-    // (and its sides wavy, in tufts, below the chin)
-    float side = min(d.x, 1.0 - d.x);
-    float wave = 0.045 + 0.035 * sin(d.y * 31.0 + step(0.5, d.x) * 2.1) + 0.022 * sin(d.y * 67.0 + 1.3);
-    return max(cut, (wave - side) * smoothstep(0.12, 0.3, d.y));
-  }
-  float n = m == 14 ? 6.0 : 5.0, deep = m == 14 ? 0.055 : 0.14;
-  float k = d.x * n + 0.3;
-  float i = floor(k), h = hairHash(i + float(m));
-  // (each point leans its own way: a long edge and a short one)
-  float peak = 0.25 + 0.5 * h, f = fract(k);
-  float x = f < peak ? 1.0 - f / peak : (f - peak) / (1.0 - peak);
-  float a = mix(hairHash(i + 0.5 + float(m)), hairHash(i + (f < peak ? -0.5 : 1.5) + float(m)), x);
-  // (and torn a little between them)
-  float t = d.x * n * 5.3;
-  float tear = abs(fract(t) - 0.5) * 2.0 * step(0.45, hairHash(floor(t) + 9.0));
-  return d.y - (0.998 - 0.3 * deep * a - deep * x - 0.02 * tear * tear);
-}
+${ELDER_HEM}
 // Worn cloth, washed like a watercolour: soft blotches a shade deeper and a
 // shade paler, and long streaks down the fall of the cloth.
 vec3 elderWorn(vec3 c, vec3 deep, vec3 q) {
@@ -4901,7 +4932,7 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = elderWorn(c, uPal[L_ROBE_DEEP], q);
     c = mix(c, uPal[L_ROBE_DEEP], v * 0.3);
     // (frayed and faded along the hem: its lining's colour showing)
-    c = mix(c, uPal[L_ROBE_IN], smoothstep(-0.026, -0.012, elderCut(10, d) + 0.012 * elderNoise(vec3(d.x * 60.0, d.y * 30.0, 2.0))) * 0.75);
+    c = mix(c, uPal[L_ROBE_IN], smoothstep(-0.026, -0.012, d.y - elderHem(10.0, d.x) + 0.012 * elderNoise(vec3(d.x * 60.0, d.y * 30.0, 2.0))) * 0.75);
     vec3 lin = elderWorn(uPal[4], uPal[L_ROBE_IN], q + 5.0);
     float edge = abs(2.0 * d.x - 1.0);
     float facing = smoothstep(0.935, 0.95, edge) * step(0.04, d.y);
@@ -4918,17 +4949,19 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[L_ROBE_IN] * 0.85, step(0.5, d.w) * 0.7);
     c = mix(c, uPal[L_ROBE_IN] * 0.8, band(d.y - 0.93, 0.006) * 0.7);
   } else if (m == 13) {
-    // the long beard (d: x across, y down, w the inside): wavy clumps down
-    // its length, fine strands in them (see hairFibre), a cool grey in its
-    // depths and on the inside
-    float lk = elderLock(d.xy), inside = step(0.5, d.w);
-    float gap = 1.0 - abs(sin(3.14159 * lk));
-    c = mix(c, mix(uPal[L_HAIR_SHADE], uPal[30], hairHash(floor(lk) + 4.0)), 0.22);
-    vec2 hf = hairFibre(fract(lk) * 2.2 + floor(lk) * 5.0, d.y * 14.0, 0.7);
-    c = mix(c, uPal[L_HAIR_SHADE], min(1.0, hf.x * 0.5 + pow(gap, 3.0) * 0.85));
-    c = mix(c, uPal[30], hf.y * 0.4 + smoothstep(0.5, 0.05, gap) * 0.25);
-    c = mix(c, uPal[L_HAIR_SHADE], inside * 0.5);
-    unlit = max(unlit, 0.16);
+    // the long beard (d: x round each lock, y down it, z which): fine
+    // strands down its length (see hairFibre), each lock a shade of its own,
+    // the ones close in and their undersides in shade
+    float layer = floor(d.z / 16.0 + 0.01);
+    float up = sin(d.x * 6.28318);
+    c = mix(c, mix(uPal[L_HAIR_SHADE], uPal[30], hairHash(d.z + 4.0)), 0.16);
+    c = mix(c, uPal[L_HAIR_SHADE], layer < 0.5 ? 0.3 : 0.0);
+    vec2 hf = hairFibre(d.x * 4.0 + d.z * 5.0, d.y * 9.0, 0.5);
+    c = mix(c, uPal[L_HAIR_SHADE], min(1.0, hf.x * 0.4 + smoothstep(0.35, -0.3, up) * 0.6));
+    // (and a drawn line where it goes under its neighbours)
+    c = mix(c, uPal[L_HAIR_SHADE] * vec3(0.55, 0.45, 0.4), smoothstep(0.24, 0.04, up) * smoothstep(0.02, 0.12, d.y) * 0.8);
+    c = mix(c, uPal[30], hf.y * 0.3 + smoothstep(0.55, 1.0, up) * 0.2);
+    unlit = max(unlit, 0.3);
   } else if (m == 5) {
     // leggings: wrinkled at the ankles
     c = mix(c, uPal[L_LEG_DARK], lines(r.y / 0.018, 0.08) * smoothstep(0.26, 0.17, r.y) * 0.6);
@@ -5485,6 +5518,14 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     else if (k == 5) c = uPal[K_PANEL] * 0.62;
     else if (k == 6) c = mix(c, uPal[K_PANEL], 0.55);
     else if (k == 7) c = vec3(0.99, 0.98, 0.96);
+    // (a drawn line and a row of stitches along each panel's edge, d.w; and
+    // one where the upper sits down into the sole)
+    if (k == 0 || k == 3 || k == 4) {
+      c = mix(c, uPal[K_TREAD] * 0.55, 0.8 * band(d.w, 0.001));
+      c = mix(c, uPal[K_TREAD], band(d.w + 0.0048, 0.0006) * step(0.35, fract(d.z * 62.0)) * step(d.w, 0.0) * 0.8);
+      c = mix(c, uPal[7] * 0.95, smoothstep(1.0, 0.97, d.y));
+      c = mix(c, uPal[K_TREAD] * 0.5, 0.75 * smoothstep(1.07, 1.02, d.y) * smoothstep(0.9, 0.96, d.y));
+    }
   } else if (m == 9) {
     // gold: warm, with a bright edge where it catches the light
     c = mix(c, vec3(1.0, 0.9, 0.55), 0.25);
@@ -5631,9 +5672,11 @@ vec3 tgFace(vec3 c, vec3 r, vec4 d, inout float unlit) {
   // the marks: bars across his brow and crown, from the middle out (a gap
   // left down the middle of his forehead), round toward his ears
   float ph = atan(r.z - 0.014, r.y - 1.835);
-  float crown = smoothstep(1.815, 1.84, r.y) * (1.0 - above);
+  // (over the back of his head they run on down it, in chevrons)
+  float hind = smoothstep(-0.01, 0.05, r.z);
+  float crown = smoothstep(mix(1.815, 1.728, hind), mix(1.84, 1.75, hind), r.y) * (1.0 - above);
   float bars = tgStripes(ph * 0.11 - f.x * mix(0.15, 0.55, smoothstep(-0.03, 0.05, r.z)), r.x / 0.1, 29.0, 3.0, 0.5) * crown;
-  bars *= smoothstep(0.004, 0.012, f.x) + 0.6 * step(0.0, r.z);
+  bars *= min(1.0, smoothstep(0.004, 0.012, f.x) + step(0.0, r.z));
   // (the middle of the brow: three short dark dashes, like a brush's)
   float mid = band(f.x - 0.0, 0.0028) * smoothstep(1.842, 1.848, r.y) * (1.0 - smoothstep(1.874, 1.88, r.y)) * front;
   mid = max(mid, band(abs(r.x) - 0.014, 0.0024) * smoothstep(1.85, 1.856, r.y) * (1.0 - smoothstep(1.866, 1.872, r.y)) * front);
@@ -6905,7 +6948,7 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     // rolls; a plaster on her left knee, both knees a little pink
     float sock = fill(r.y - (uRig[0].x + 0.003 * sin(atan(r.z, r.x) * 5.0)));
     c = mix(c, uPal[E_SOCK], sock);
-    c = mix(c, uPal[E_SOCK] * 0.8, lines(r.y / 0.025 + 0.3, 0.06) * sock * step(0.13, r.y));
+    c = mix(c, uPal[E_SOCK] * 0.86, lines(atan(r.z - 0.005, abs(r.x) - 0.072) * 9.0, 0.2) * sock * 0.5 * smoothstep(0.03, 0.0, uRig[0].x - r.y));
     c = mix(c, uPal[E_BLUSH], 0.4 * (1.0 - smoothstep(0.2, 1.0, length(vec2(abs(r.x) - 0.069, r.y - uRig[1].w + 0.012) / vec2(0.026, 0.032)))) * step(r.z, 0.0));
     vec2 kq = vec2(r.x + 0.069, r.y - uRig[1].w - 0.016);
     float ca = 0.985, sa = 0.17;
@@ -6919,42 +6962,77 @@ vec3 charDetail(int m, vec3 base, vec3 r, vec4 d, inout float unlit) {
     c = mix(c, uPal[E_PLASTER] * 0.86, pad);
   } else if (m == 7) {
     // trainers, each piece its own (d.x: tools/runner/shoes.py, PART): white,
-    // grey round the toe and the heel, a pale sole on a dark tread
+    // a grey guard round the toe and up the heel, each edged with a drawn
+    // line (d.w: how far past the edge); a pale sole on a dark tread, a line
+    // where the upper sits down into it (d.y up it)
     int k = int(d.x + 0.5);
-    if (k == 1) c = uPal[E_PANEL] * 0.72;
-    else if (k == 2) c = uPal[E_SOLE];
-    else if (k == 3 || k == 4) c = uPal[E_PANEL];
-    else if (k == 5) c = uPal[E_SOLE_LINE] * 0.85;
+    if (k == 1) c = uPal[E_PANEL] * 0.62;
+    else if (k == 2) {
+      c = uPal[E_SOLE];
+      c = mix(c, uPal[E_SOLE_LINE], 0.75 * band((d.y - 0.62) * 0.04, 0.0008));
+    } else if (k == 3 || k == 4) c = uPal[E_PANEL];
+    else if (k == 5) c = uPal[E_SOLE_LINE] * 0.8;
     else if (k == 6) c = mix(c, uPal[E_SOLE_LINE], 0.3);
     else if (k == 7) c = uPal[E_LACE];
+    if (k == 0 || k == 3 || k == 4) {
+      c = mix(c, uPal[E_SEAM], 0.8 * band(d.w, 0.0011));
+      // (a row of stitching just inside it)
+      c = mix(c, c * 1.3 + 0.03, band(d.w + 0.005, 0.0006) * step(0.35, fract(d.z * 62.0)) * step(d.w, 0.0) * 0.8);
+      c = mix(c, uPal[E_SOLE], smoothstep(1.0, 0.98, d.y));
+      c = mix(c, uPal[E_SEAM], 0.75 * smoothstep(1.06, 1.02, d.y) * smoothstep(0.94, 0.98, d.y));
+    }
   } else if (m == 9) {
-    // the backpack: zips round the lid and the front pocket, a mesh
-    // bottle pocket, the dark inside under the lid (d: x lid, y pocket,
-    // z bottle pocket, w the opening)
-    c = mix(c, c * 1.08, d.x);
-    float teeth = 0.75 + 0.25 * step(0.5, fract((r.x + r.y) * 160.0));
-    c = mix(c, uPal[E_ZIP] * 0.55 * teeth, max(band(d.x - 0.5, 0.1), band(d.y - 0.5, 0.1)));
-    c = mix(c, uPal[E_ZIP], smoothstep(0.05, 0.6, -vShade.y) * 0.55);
-    c = mix(c, c * 1.12 + 0.01, smoothstep(0.1, 0.8, vShade.y) * 0.5);
-    // the zips' pulls, hanging
-    vec2 zp = r.xy - vec2(-0.03, 0.905);
-    c = mix(c, uPal[E_ZIP] * 0.4, fill(max(abs(zp.x) - 0.0035, abs(zp.y) - 0.011)) * step(0.1, r.z) * d.y);
-
-    float mesh = max(lines((r.y + r.z) * 90.0, 0.12), lines((r.y - r.z) * 90.0, 0.12));
-    c = mix(c, uPal[E_ZIP], mesh * smoothstep(0.4, 0.7, d.z) * 0.6);
-    c = mix(c, uPal[E_ZIP] * 0.45, d.w);
+    // the backpack (d.x which part - see g_pack in tools/runner/explorer.py;
+    // d.y the dark inside, under the lid): charcoal canvas, a double-ended
+    // zip round the lid and another over the pocket, their pulls hanging;
+    // piping round the panel on its back; a flask in a mesh pocket
+    int k = int(d.x + 0.5);
+    vec2 q = vec2(r.x, r.y - 0.884);
+    float back = step(0.17, r.z);
+    c = mix(c, c * 1.07 + 0.008, k == 1 || k == 3 ? 1.0 : k == 2 ? 0.6 : 0.0);
+    float zipY = k == 2 ? q.y + 0.034 : q.y - 0.1035;
+    float along = k == 2 ? r.x : r.x + r.z;
+    float onZip = k == 2 ? step(abs(r.x), 0.064) * back : (k == 0 || k == 1) ? 1.0 : 0.0;
+    c = mix(c, uPal[E_ZIP] * 0.62, fill(abs(zipY) - 0.0046) * onZip);
+    c = mix(c, uPal[E_ZIP] * mix(2.1, 1.1, step(0.5, fract(along * 150.0))), fill(abs(zipY) - 0.0015) * onZip);
+    // (the pulls: a ring and a tab)
+    vec2 zp = k == 2 ? vec2(r.x - 0.048, q.y + 0.048) : vec2(r.x + 0.052, q.y - 0.088);
+    float pull = fill(max(abs(zp.x) - 0.0034, abs(zp.y) - 0.0098)) * back;
+    c = mix(c, uPal[E_ZIP] * 0.4, max(pull, fill(length(zp - vec2(0.0, 0.013)) - 0.0046) * back) * float(k <= 3));
+    c = mix(c, uPal[E_ZIP] * 1.9, fill(max(abs(zp.x) - 0.0013, abs(zp.y + 0.002) - 0.0052)) * back * float(k <= 3));
+    if (k == 3) {
+      // (the panel's piping, and a little stitched patch)
+      vec2 b = abs(q - vec2(0.0, 0.035)) - vec2(0.066, 0.05);
+      float pd = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.006;
+      c = mix(c, uPal[E_ZIP] * 0.8, band(pd, 0.0012));
+    } else if (k == 4) {
+      float mesh = max(lines((r.y + r.z + r.x) * 85.0, 0.14), lines((r.y - r.z - r.x) * 85.0, 0.14));
+      c = mix(c * 0.72, uPal[E_ZIP] * 0.7, mesh * 0.8);
+      c = mix(c, uPal[E_ZIP] * 0.8, smoothstep(-0.052, -0.05, q.y));
+    } else if (k == 5) c = mix(c * 0.8, uPal[11], 0.55);
+    else if (k == 6 || k == 7) c = uPal[E_ZIP] * 0.9;
+    c = mix(c, uPal[E_ZIP], smoothstep(0.15, 0.6, -vShade.y) * 0.4);
+    c = mix(c, uPal[E_ZIP] * 0.4, d.y);
   } else if (m == 11) {
     // the sketchbook: sage covers, a doodle of a little cat on the front,
     // cream pages showing at the edges (d: x across, y down, z out of the
     // cover, w the spiral)
     float cover = smoothstep(0.55, 0.8, abs(d.z));
+    if (d.w > 0.5) return uPal[12] * 1.15;
     c = mix(uPal[E_EYE] * 0.95, c, cover);
     c = mix(c, uPal[E_EYE] * 0.8, lines(d.z * 6.0, 0.12) * (1.0 - cover) * 0.6);
-    vec2 g = vec2(d.x * 0.068, d.y * 0.184 - 0.1);
-    float head = band(length(g / vec2(1.0, 0.85)) - 0.026, 0.0012);
-    float ears = band(abs(abs(g.x) - 0.016) + (g.y + 0.026) * 0.5 - 0.008, 0.0012) * step(g.y, -0.012) * step(-0.034, g.y);
-    float eyes = fill(length(vec2(abs(g.x) - 0.009, g.y + 0.002)) - 0.0028);
-    float doodle = max(max(head, ears), eyes) * step(0.8, d.z);
+    // (a cat: a wide round face, two pricked ears, sleepy eyes, whiskers)
+    vec2 g = vec2(d.x * 0.068, d.y * 0.184 - 0.106);
+    float ax = abs(g.x);
+    float face = (length(g / vec2(1.18, 0.92)) - 0.03) * 0.95;
+    vec2 eq = vec2(ax - 0.0205, g.y + 0.0245);
+    float ear = max(abs(eq.x + eq.y * 0.12) - (eq.y + 0.0145) * 0.62, eq.y - 0.012);
+    float cat = band(min(face, ear), 0.0011);
+    cat = max(cat, fill(length((vec2(ax, g.y) - vec2(0.0125, -0.003)) / vec2(1.0, 1.35)) - 0.0031));
+    cat = max(cat, band(g.y - 0.0085 + 0.25 * abs(ax - 0.0055), 0.0009) * step(ax, 0.0115));
+    cat = max(cat, fill(length((g - vec2(0.0, 0.0048)) / vec2(1.4, 1.0)) - 0.0018));
+    cat = max(cat, band(abs(g.y - 0.005) - 0.0035 - (ax - 0.024) * 0.18, 0.0007) * step(0.024, ax) * step(ax, 0.046));
+    float doodle = cat * step(0.8, d.z);
     c = mix(c, c * 0.62, doodle);
   } else if (m == 12) {
     // webbing straps, a ridge down them; plastic buckles a shade lighter
@@ -7054,11 +7132,6 @@ void main() {
     // (her hair burns on through a drain, as his cape does)
     gKeep = (m == 2 || m == 10) ? 1.0 : 0.0;
   #elif defined(ELDER)
-    #ifdef CAPE
-      // (the beard parts into locks, the skirt's hem is ragged)
-      float cut = elderCut(m, vD);
-      if (cut > 0.0) discard;
-    #endif
     // (his robe and his orange spectacles keep their colour through a drain)
     gKeep = (m == 3 || m == 4 || m == 9 || m == 10 || m == 12 || m == 14) ? 1.0 : 0.0;
   #elif defined(BUNNY) && defined(PROPS)
@@ -7125,8 +7198,6 @@ void main() {
   vec3 base = charDetail(m, uPal[m], vRest, vD, unlit);
   #if defined(EXPLORER) && defined(CAPE)
     base = mix(base, uPal[m] * 0.32, smoothstep(-0.016, -0.003, cut) * 0.85);
-  #elif defined(ELDER) && defined(CAPE)
-    base = mix(base, uPal[m == 14 ? 4 : m] * (m == 13 ? 0.6 : 0.4), smoothstep(-0.014, -0.002, cut) * 0.7);
   #endif
   vec3 n = normalize(vNormal);
   n = gl_FrontFacing ? n : -n;
@@ -7179,24 +7250,38 @@ void main() {
   #else
     float soft = m == 10 ? 0.16 : m == 9 ? 0.09 : 0.045;
   #endif
-  // (a surface shut in by what's round it - under a chin, a brim, a hem, in
-  // the bottom of a fold - falls into the shadow sooner, and lies deeper in
-  // it; the back of a fold comes out of it a little, and a crease keeps it)
+  // Painted as the reference sheets are: a clean light, a clean shadow with
+  // one crisp edge between them, a third, deeper tone tucked right in under
+  // things - a chin, a brim, a hem - and a paler one where it faces the light
+  // square on. (Nothing in between: soft, blotchy half-tones are what makes
+  // a figure look like clay.)
   float open = vShade.x;
   float ridge = max(vShade.y, 0.0), crease = max(-vShade.y, 0.0);
-  float lit = smoothstep(-soft, soft, dot(n, uLightDir) + 0.15 - 0.5 * (1.0 - open) + 0.12 * vShade.y);
-  vec3 sh = mix(vec3(0.84, 0.75, 0.8), uShadowTint, 0.35);
+  float nl = dot(n, uLightDir);
+  // (the edge: crisp on cloth and skin, a little softer on fur; never finer
+  // than a pixel)
+  soft = max(soft * 0.42, fwidth(nl) * 0.75);
+  // (shut in by what's round it, it falls into the shadow sooner)
+  float lit = smoothstep(-soft, soft, nl + 0.14 - 0.55 * smoothstep(0.75, 0.2, open));
+  vec3 sh = mix(vec3(0.82, 0.73, 0.8), uShadowTint, 0.35);
   #ifdef SKIN
     // (skin lets a little light through where the light ends on it: a warm
-    // edge to the shadow, never grey)
-    if (SKIN) sh = mix(sh, vec3(0.96, 0.8, 0.77), 0.5);
+    // shadow, never grey)
+    if (SKIN) sh = mix(sh, vec3(0.95, 0.78, 0.75), 0.5);
   #endif
   // (colours deepen in the shade as well as darken - yellow to amber, red to
   // crimson - rather than going grey or green)
-  sh *= mix(vec3(1.0), base / max(max(base.r, max(base.g, base.b)), 0.05), 0.35) * 1.06;
+  sh *= mix(vec3(1.0), base / max(max(base.r, max(base.g, base.b)), 0.05), 0.22) * 1.06;
+  // (light off the ground lifts the shade a little where it faces down)
+  sh *= 1.0 + 0.08 * smoothstep(0.1, -0.7, n.y);
   vec3 col = base * mix(sh, vec3(1.0), max(lit, unlit));
-  col *= mix(vec3(0.68, 0.58, 0.64), vec3(1.0), clamp(open * 1.15 + unlit * 0.6, 0.0, 1.0));
-  col *= 1.0 + 0.1 * ridge * (0.4 + 0.6 * lit) - 0.22 * crease * (1.0 - 0.6 * unlit);
+  float deep = smoothstep(0.5, 0.34, open) * (1.0 - unlit);
+  col *= mix(vec3(1.0), vec3(0.8, 0.72, 0.78), deep * 0.75);
+  float high = smoothstep(0.74, 0.74 + soft * 1.5, nl) * (1.0 - unlit);
+  col = mix(col, min(col * 1.1 + 0.015, vec3(1.0)), high);
+  // (the back of a fold a shade lighter; down in one, a drawn line)
+  col *= 1.0 + 0.08 * smoothstep(0.25, 0.6, ridge) * (0.4 + 0.6 * lit);
+  col = mix(col, base * vec3(0.42, 0.34, 0.4), smoothstep(0.3, 0.72, crease) * 0.72 * (1.0 - unlit));
   #ifdef SHELL
     // the roots of the fur lie in their own shade, the tips catch the light
     col *= mix(0.8, 1.08, vShell);
@@ -7307,7 +7392,6 @@ void main() {
   #endif
   // under the sea, the caustics play over the runner too
   col *= 1.0 + caustic(vPos, n, dist) * 0.8 * (1.0 - unlit);
-  col *= 1.0 + (texture2D(uNoise, gl_FragCoord.xy * GRAIN).r - 0.5) * 0.035;
   col = atmos(col, v, dist, 0.0);
   gl_FragColor = vec4(grade(col, uTrip), 1.0);
 }
@@ -7327,9 +7411,6 @@ void main() {
     #endif
     gKeep = (m == 2 || m == 10) ? 1.0 : 0.0;
   #elif defined(ELDER)
-    #ifdef CAPE
-      if (elderCut(m, vD) > 0.0) discard;
-    #endif
     gKeep = (m == 3 || m == 4 || m == 9 || m == 10 || m == 12 || m == 14) ? 1.0 : 0.0;
   #elif defined(BUNNY) && defined(PROPS)
     gKeep = 1.0;
@@ -7357,12 +7438,16 @@ void main() {
     // round what's burnt away of his hems, and the burning edge glows)
     if (m == 1 || m == 10) discard;
     float burn = spBurn(m, vRest, vD);
-    if (burn < 0.06) discard;
+    if (burn < 0.17) discard;
     gKeep = (m == 4 || m == 9) ? 1.0 : 0.0;
   #else
     gKeep = (m == 9 || m == 10) ? 1.0 : 0.0;
   #endif
   vec3 ink = uPal[m] * 0.3;
+  #ifdef ELDER
+    // (a warm brown line round his white hair, not a grey one)
+    if (m == 2 || m == 13) ink *= vec3(1.05, 0.86, 0.72);
+  #endif
   vec3 v = vWorld - uCamPos;
   float dist = length(v);
   gl_FragColor = vec4(grade(atmos(ink, v, dist, 0.0), uTrip), 1.0);

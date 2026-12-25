@@ -16,6 +16,9 @@
       // left side, back, their right side - posed (?pose=idle|run|jump|slide|bind)
       // at ?t=<seconds> into it (and the skater's board tricks: &flat=). Serve the repository root and open
       // tools/runner/view.html?runner=explorer
+      // (&strip=8: a film strip instead - that many moments, &step= seconds
+      // apart, going on from the pose, each seen from every view, a view to
+      // a row)
       import * as THREE from '../../vendor/three/three.module.min.js';
       import { shared } from '../../src/render/shaders.js';
       import { makeMarksTexture, makeNoiseTexture } from '../../src/render/textures.js';
@@ -118,6 +121,8 @@
       // views: [name, yaw of the camera round the runner]
       const yaws = { front: 0, left: -Math.PI / 2, back: Math.PI, right: Math.PI / 2, three: -0.6, backThree: Math.PI - 0.6 };
       const w = innerWidth / views.length;
+      const strip = Number(q.get('strip') || 0);
+      const stepT = Number(q.get('step') || 0.05);
       renderer.setClearColor(0xf6efe4, 1);
       renderer.clear();
       // (&at=handR: the cameras look at that bone instead - a hand, close
@@ -127,17 +132,31 @@
         runner.root.updateMatrixWorld(true);
         runner.b[q.get('at')].getWorldPosition(at);
       }
-      views.forEach((v, i) => {
+      const shoot = (v, x, y, vw, vh) => {
         const a = yaws[v] ?? 0;
         const d = 7.2;
+        cam.aspect = vw / vh;
+        cam.updateProjectionMatrix();
         cam.position.set(at.x + Math.sin(a) * d, at.y + Number(q.get('up') || 0.1), at.z - Math.cos(a) * d);
         cam.lookAt(at);
         shared.uCamPos.value.copy(cam.position);
-        renderer.setViewport(i * w, 0, w, innerHeight);
-        renderer.setScissor(i * w, 0, w, innerHeight);
+        renderer.setViewport(x, y, vw, vh);
+        renderer.setScissor(x, y, vw, vh);
         renderer.setScissorTest(true);
         renderer.render(scene, cam);
-      });
+      };
+      if (strip) {
+        const sw = innerWidth / strip, sh = innerHeight / views.length;
+        for (let k = 0; k < strip; k++) {
+          views.forEach((v, i) => shoot(v, k * sw, innerHeight - (i + 1) * sh, sw, sh));
+          const n = Math.max(1, Math.round(stepT / dt));
+          for (let i = 0; i < n; i++) runner.update(dt, pose === 'idle' ? 0 : V, () => 0);
+          runner.place(0, 0);
+          if (q.get('follow')) at.y = focusY + runner.y;
+        }
+      } else {
+        views.forEach((v, i) => shoot(v, i * w, 0, w, innerHeight));
+      }
       document.getElementById('label').textContent = `${char.id} · ${pose}`;
       window.__ready = true;
     </script>

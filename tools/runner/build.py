@@ -245,6 +245,28 @@ def ribbon(pts, radii, ups, flat):
     return q
 
 
+def limb(stations, lean=(0, 0)):
+    """A leg turned as one piece from its stations - (y, radius, x, z), top or
+    bottom first: one smooth curve all the way down, with no swelling where
+    two cones would be blended together. lean: how much wider than round it
+    is across and front to back (shares of its radius)."""
+    from scipy.interpolate import PchipInterpolator
+
+    T = np.array(sorted(stations), float)
+    y0, y1 = T[0, 0], T[-1, 0]
+    R, X, Z = (PchipInterpolator(T[:, 0], T[:, k]) for k in (1, 2, 3))
+    dR = R.derivative()
+
+    def fn(p):
+        y = np.clip(p[:, 1], y0, y1)
+        r = R(y)
+        rho = np.sqrt(((p[:, 0] - X(y)) / (1 + lean[0])) ** 2 + ((p[:, 2] - Z(y)) / (1 + lean[1])) ** 2 + (p[:, 1] - y) ** 2)
+        return (rho - r) / np.sqrt(1 + dR(y) ** 2)
+
+    m = T[:, 1].max() * 1.3
+    return Prim(fn, (T[:, 2].min() - m, y0 - m, T[:, 3].min() - m), (T[:, 2].max() + m, y1 + m, T[:, 3].max() + m))
+
+
 def round_box(c, half, r, R=None):
     c, half = V(*c), V(*half)
 
@@ -1306,6 +1328,83 @@ def sparse_volume(field, axes, h, step=4):
     return vol
 
 
+def settle(field, p, reach, steps=2):
+    """Points near a surface, moved onto it."""
+    for _ in range(steps):
+        n = gradient(field, p)
+        p = p - np.clip(field(p), -reach, reach)[:, None] * n
+    return p
+
+
+# How true to the sculpt a mesh is made, after it's been simplified: an edge
+# whose middle lies further than FLAT off the surface (m), or whose ends face
+# further apart than TURN while it's longer than SHORT, is split and its middle
+# settled onto the surface - so a leg's outline is a curve, not a string of
+# corners, and the light turns over a shoe instead of breaking into facets.
+# Triangles go only where the shape turns: flat cloth keeps the few it had. The
+# worst are split first, until the garment has GROW times the triangles it was
+# simplified to. (A garment can ask for its own: g.true = (flat, turn, short),
+# g.grow.)
+TRUE = (0.0005, math.cos(math.radians(24)), 0.0065)
+GROW = 1.6
+
+
+def refine(g, v, f, rounds=5):
+    flat, turn, short = getattr(g, 'true', None) or TRUE
+    if not g.target:
+        return v, f
+    most = int(max(len(f), g.target) * (getattr(g, 'grow', None) or GROW))
+    for _ in range(rounds):
+        e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+        e, back = np.unique(e, axis=0, return_inverse=True)
+        back = back.reshape(3, -1).T  # each triangle's three edges: 01, 12, 20
+        a, b = v[e[:, 0]], v[e[:, 1]]
+        n = gradient(g.field, v)
+        long = norm(b - a)
+        mid = (a + b) / 2
+        off = np.abs(g.field(mid))
+        # (off by more than the edge is long is no curve: a gap it spans)
+        err = np.maximum(np.where(off < 0.4 * long, off / flat, 0), np.where(long > short, (1 - dot(n[e[:, 0]], n[e[:, 1]])) / (1 - turn), 0))
+        err[long < 0.003] = 0
+        # (the worst of them first, and no more than there's room for: each
+        # edge cut makes two more triangles)
+        room = (most - len(f)) // 2
+        if room <= 0:
+            break
+        if (err > 1).sum() > room:
+            err = np.where(err >= np.partition(err, -room)[-room], err, 0)
+        split = err > 1
+        if not split.any():
+            break
+        at = np.full(len(e), -1)
+        at[split] = len(v) + np.arange(split.sum())
+        L = long[split]
+        m = mid[split]
+        for _ in range(2):
+            m = m - np.clip(g.field(m), -0.3 * L, 0.3 * L)[:, None] * gradient(g.field, m)
+        v = np.concatenate([v, m])
+        cut = at[back]
+        how = (cut >= 0).sum(1)
+        out = [f[how == 0]]
+        T, X = f[how == 3], cut[how == 3]
+        out += [np.stack(k, 1) for k in ((T[:, 0], X[:, 0], X[:, 2]), (T[:, 1], X[:, 1], X[:, 0]), (T[:, 2], X[:, 2], X[:, 1]), (X[:, 0], X[:, 1], X[:, 2]))]
+        for r in range(3):
+            # (turned so the edge that's cut - or the one that isn't - is 01)
+            p, q, o = r, (r + 1) % 3, (r + 2) % 3
+            k = (how == 1) & (cut[:, r] >= 0)
+            T, x = f[k], cut[k][:, r]
+            out += [np.stack([T[:, p], x, T[:, o]], 1), np.stack([x, T[:, q], T[:, o]], 1)]
+            k = (how == 2) & (cut[:, r] < 0)
+            T, x, y = f[k], cut[k][:, q], cut[k][:, o]
+            out += [np.stack([x, T[:, o], y], 1)]
+            # (the four-sided rest, across its shorter diagonal)
+            d = norm(v[T[:, p]] - v[x]) < norm(v[T[:, q]] - v[y])
+            out += [np.where(d[:, None], np.stack([T[:, p], T[:, q], x], 1), np.stack([T[:, p], T[:, q], y], 1)),
+                    np.where(d[:, None], np.stack([T[:, p], x, y], 1), np.stack([T[:, q], x, y], 1))]
+        f = np.concatenate(out)
+    return v, f
+
+
 def polygonise(g):
     h = g.h
     axes = [np.arange(g.lo[k], g.hi[k] + h, h) for k in range(3)]
@@ -1327,10 +1426,8 @@ def polygonise(g):
         if len(faces) > g.target:
             verts, faces = fast_simplification.simplify(*full, target_count=g.target, agg=3)
     # back onto the exact surface, with normals from the field itself
-    for _ in range(2):
-        n = gradient(g.field, verts)
-        d = g.field(verts)
-        verts = verts - np.clip(d, -h, h)[:, None] * n
+    verts = settle(g.field, verts, h)
+    verts, faces = refine(g, verts, faces.astype(np.int64))
     n = gradient(g.field, verts)
     a, b, c = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
     fn = np.cross(b - a, c - a)
@@ -1609,10 +1706,13 @@ def export(garments, out_dir, mat_ids, rig, label='runner', script='build.py'):
     print(f'  shade baked  {time.time() - t1:5.1f}s')
     nv, nt = len(P), len(F)
     index_type = 'u16' if nv < 65536 else 'u32'
+    # (rounded far finer than anyone could see - positions to a sixteenth of a
+    # millimetre - so what's left packs small: see preload.py's gzip)
+    snap = lambda x, k: np.round(x * k) / k
     blobs = [
-        ('position', P.astype('<f4')),
-        ('normal', np.clip(np.round(N * 32767), -32767, 32767).astype('<i2')),
-        ('detail', D.astype('<f4')),
+        ('position', snap(P, 16384).astype('<f4')),
+        ('normal', np.clip(np.round(N * 1023) * 32, -32736, 32736).astype('<i2')),
+        ('detail', snap(D, 32768).astype('<f4')),
         ('material', M.astype(np.uint8)),
         ('skinIndex', SI),
         ('skinWeight', SW),

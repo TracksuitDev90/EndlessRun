@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { runnerArrays } from './runner-asset.js';
+import { smooth } from './rig.js';
 
 // What every runner is made of, whoever they are: their palette as the
 // character shader reads it, their sculpted body as one skinned geometry, and
@@ -245,6 +246,60 @@ export function sheetGeometry(sheet, rest, mat) {
   strip(Array.from({ length: nv }, (_, j) => [nu - 1, j]));
   strip(Array.from({ length: nu }, (_, i) => [i, nv - 1]));
   strip(Array.from({ length: nu }, (_, i) => [i, 0]));
+  const geo = new THREE.BufferGeometry();
+  const count = pos.length / 3;
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('aCape', new THREE.BufferAttribute(new Float32Array(cape), 4));
+  geo.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(edge), 2));
+  geo.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(det), 4));
+  geo.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(count).fill(mat), 1));
+  geo.setIndex(new THREE.BufferAttribute(count < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), 1));
+  return geo;
+}
+
+// Locks of hair laid along a sheet: each a closed tapering strand of its own,
+// following the sheet down from its root to its point, waving from side to
+// side and standing off it, so a beard reads as hair and every lock gets its
+// own ink line. As with sheetGeometry only the particles are uploaded: a
+// vertex carries where on the sheet its lock runs, and how far off that line
+// it lies (see VS_CHAR, uCapeGrid.w).
+// locks: { u0, u1 (across the sheet at its root and its point, 0..1), v0, v1
+//          (down it), w, d (half its width and depth at the fullest, m), lift
+//          (m off the sheet), wave (m), turns, phase, id }
+export function lockGeometry(sheet, rest, mat, locks) {
+  const { cols, rows } = sheet;
+  const K = 8; // sides of a strand
+  const pos = [], cape = [], edge = [], det = [], idx = [];
+  const p = new THREE.Vector3();
+  const len = sheetSurfacePoint(sheet, rest, (cols - 1) / 2, 0, new THREE.Vector3()).distanceTo(sheetSurfacePoint(sheet, rest, (cols - 1) / 2, rows - 1, p));
+  for (const L of locks) {
+    const span = L.v1 - L.v0;
+    const n = Math.max(8, Math.round(span * 34));
+    const at = (t) => L.wave * smooth(0.04, 0.5, t) * (1 + 0.5 * t) * Math.sin(L.phase + t * L.turns * 2 * Math.PI);
+    const base = pos.length / 3;
+    for (let j = 0; j <= n; j++) {
+      const t = j / n;
+      const u = (L.u0 + (L.u1 - L.u0) * t) * (cols - 1);
+      const v = (L.v0 + span * t) * (rows - 1);
+      // (out of the hair above it, full, then away to a fine point)
+      const r = (0.55 + 0.45 * smooth(0, 0.22, t)) * Math.pow(1 - smooth(0.3, 1.04, t), 0.75);
+      const slope = (at(Math.min(1, t + 0.01)) - at(Math.max(0, t - 0.01))) / (0.02 * span * len);
+      const lift = L.lift * (1 - 0.6 * smooth(0.5, 1, t)) + L.wave * 0.4 * smooth(0.1, 0.5, t) * (1 + Math.sin(L.phase + 1.9 + t * L.turns * 2 * Math.PI));
+      sheetSurfacePoint(sheet, rest, u, v, p);
+      for (let k = 0; k <= K; k++) {
+        pos.push(p.x, p.y, p.z);
+        cape.push(u, v, at(t), lift);
+        edge.push(Math.max(0.0004, L.w * r), Math.max(0.0004, L.d * r));
+        det.push(k / K, t, L.id, slope);
+      }
+    }
+    for (let j = 0; j < n; j++) {
+      for (let k = 0; k < K; k++) {
+        const A = base + j * (K + 1) + k, C = A + K + 1;
+        idx.push(A, A + 1, C, A + 1, C + 1, C);
+      }
+    }
+  }
   const geo = new THREE.BufferGeometry();
   const count = pos.length / 3;
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));

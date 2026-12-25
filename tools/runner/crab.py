@@ -637,6 +637,9 @@ def build():
     t0 = time.time()
     build_rig()
     garments = [g_shell(), g_belly(), g_legs(), g_claws(), g_eyes(), g_coral()]
+    # (he's cut stone: his facets are meant to be flat, so nothing to refine)
+    for g in garments:
+        g.grow = 1.0
     r5 = lambda v: [round(float(x), 5) for x in v]
     rig = dict(
         shell=dict(c=r5(C), r=[SX, SY, SZ]),
