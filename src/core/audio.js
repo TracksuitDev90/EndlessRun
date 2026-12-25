@@ -1,15 +1,15 @@
-// Generative ambient soundtrack (Web Audio, no files): a slow, warm pad
-// progression through a soft delay, occasional glassy chimes, a breath of
-// wind that rises with speed, and a little chime flourish at each doorway.
+// Everything you hear (Web Audio, no files): the soundtrack (music.js), a
+// breath of wind that rises with speed, a little chime flourish at each
+// doorway, and every sound effect.
+import { Music, whiteNoise } from './music.js';
 
-const CHORDS = [
-  [50, 57, 61, 64, 66], // Dmaj9
-  [47, 54, 57, 62, 64], // Bm11
-  [43, 50, 54, 57, 59], // Gmaj9
-  [45, 52, 57, 59, 61], // A(add9)
-];
-const CHIMES = [74, 76, 78, 81, 83, 86, 88];
-// a gem's ting climbs this ladder (D major pentatonic, like the pads) one
+// how loud the music and the effects are against each other
+const MUSIC = 0.8;
+const EFFECTS = 1.6;
+// how far ahead of the clock the music's written out, seconds: longer than
+// any hitch
+const AHEAD = 1;
+// a gem's ting climbs this ladder (D major pentatonic: the music's own key) one
 // step per gem along its run
 const GEM_NOTES = [81, 83, 86, 88, 90, 93, 95, 98, 100, 102];
 // how many of the runner's one-shot sounds can sound at once (see buildMoves)
@@ -33,12 +33,17 @@ export class Ambient {
     const ctx = new AC();
     this.ctx = ctx;
 
-    this.master = ctx.createGain();
-    this.master.gain.value = 0;
+    // (out: the way out of everything, faded up and down for the sound
+    // button; master: every effect's way to it)
+    this.out = ctx.createGain();
+    this.out.gain.value = 0;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18;
     comp.ratio.value = 3;
-    this.master.connect(comp).connect(ctx.destination);
+    this.out.connect(comp).connect(ctx.destination);
+    this.master = ctx.createGain();
+    this.master.gain.value = EFFECTS;
+    this.master.connect(this.out);
 
     // soft feedback delay for space
     this.bus = ctx.createGain();
@@ -56,19 +61,6 @@ export class Ambient {
     this.bus.connect(delay);
     delay.connect(tone).connect(fb).connect(delay);
     tone.connect(wet).connect(this.master);
-
-    // pad filter with a slow breathing LFO
-    this.padFilter = ctx.createBiquadFilter();
-    this.padFilter.type = 'lowpass';
-    this.padFilter.frequency.value = 900;
-    this.padFilter.Q.value = 0.5;
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.05;
-    const lfoAmt = ctx.createGain();
-    lfoAmt.gain.value = 380;
-    lfo.connect(lfoAmt).connect(this.padFilter.frequency);
-    lfo.start();
-    this.padFilter.connect(this.bus);
 
     // wind
     const len = ctx.sampleRate * 2;
@@ -94,49 +86,24 @@ export class Ambient {
 
     this.buildMoves();
 
-    this.chordIndex = 0;
-    this.nextChordAt = ctx.currentTime + 0.1;
-    this.nextChimeAt = ctx.currentTime + 3;
+    const music = ctx.createGain();
+    music.gain.value = MUSIC;
+    music.connect(this.out);
+    this.music = new Music(ctx, music, this.noise());
+    const { kit, keys } = this.music.load();
+    // (without a tape - a browser that can't print it - the voices play on)
+    keys.catch(() => {});
+    kit.catch(() => {}).then(() => this.music.play(ctx.currentTime + 0.1));
     this.timer = setInterval(() => this.schedule(), 250);
-    this.applyVolume(2.5);
+    this.applyVolume(0.6);
   }
 
   schedule() {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    const now = ctx.currentTime;
-    if (now + 0.5 > this.nextChordAt) {
-      this.playChord(CHORDS[this.chordIndex % CHORDS.length], this.nextChordAt, 9.5);
-      this.chordIndex++;
-      this.nextChordAt += 8;
-    }
-    if (now + 0.5 > this.nextChimeAt) {
-      const n = CHIMES[Math.floor(Math.random() * CHIMES.length)];
-      this.chime(hz(n), this.nextChimeAt, 0.05 + Math.random() * 0.04);
-      this.nextChimeAt += 2.5 + Math.random() * 5;
-    }
-  }
-
-  playChord(notes, t, dur) {
-    const ctx = this.ctx;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.06, t + 3);
-    g.gain.setValueAtTime(0.06, t + dur - 3.5);
-    g.gain.linearRampToValueAtTime(0, t + dur);
-    g.connect(this.padFilter);
-    for (const m of notes) {
-      for (const [type, det] of [['triangle', -6], ['sine', 7]]) {
-        const o = ctx.createOscillator();
-        o.type = type;
-        o.frequency.value = hz(m);
-        o.detune.value = det;
-        o.connect(g);
-        o.start(t);
-        o.stop(t + dur + 0.1);
-      }
-    }
-    setTimeout(() => g.disconnect(), (t - ctx.currentTime + dur + 0.5) * 1000);
+    // (with the sound off nothing's written out: the song goes on without
+    // being played, and comes back in where it's got to)
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    this.music.tick(ctx.currentTime + AHEAD);
   }
 
   chime(f, t, vol) {
@@ -169,15 +136,9 @@ export class Ambient {
     [81, 86, 88, 93].forEach((m, i) => this.chime(hz(m), t + i * 0.07, 0.05));
   }
 
-  // White noise, made once (the splash's rush of water).
+  // White noise, made once.
   noise() {
-    if (this.noiseBuf) return this.noiseBuf;
-    const ctx = this.ctx;
-    const len = Math.floor(ctx.sampleRate * 1.2);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    return (this.noiseBuf = buf);
+    return (this.noiseBuf ??= whiteNoise(this.ctx));
   }
 
   // Into the water: a rush of noise falling from a hiss to a roar, a deep
@@ -648,7 +609,7 @@ export class Ambient {
   buildMoves() {
     const ctx = this.ctx;
     const out = ctx.createGain();
-    out.gain.value = 1;
+    out.gain.value = 1.8;
     out.connect(this.master);
     // (a breath of the delay's space, so they sit with everything else)
     const send = ctx.createGain();
@@ -955,14 +916,16 @@ export class Ambient {
     if (!this.ctx || this.muted || Math.abs(v - this.intensity) < 0.03) return;
     this.intensity = v;
     this.wind.gain.setTargetAtTime(0.015 + v * 0.05, this.ctx.currentTime, 0.5);
+    // (0.3 and up is a run, under it the title or a crash: see game.js)
+    this.music.setOpen(v >= 0.3, Math.max(0, (v - 0.3) / 0.7));
   }
 
   applyVolume(time = 0.3) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.master.gain.cancelScheduledValues(t);
-    this.master.gain.setValueAtTime(this.master.gain.value, t);
-    this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 0.85, t + time);
+    this.out.gain.cancelScheduledValues(t);
+    this.out.gain.setValueAtTime(this.out.gain.value, t);
+    this.out.gain.linearRampToValueAtTime(this.muted ? 0 : 0.85, t + time);
     if (this.muted) this.wind.gain.setTargetAtTime(0, t, 0.1);
   }
 
